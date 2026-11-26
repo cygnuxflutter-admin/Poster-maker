@@ -185,7 +185,8 @@
                             app:tint="#BDBDBD" />
                     </LinearLayout>
 
-<LinearLayout
+                    <!-- Liked Brand Posters (Hidden)
+                    <LinearLayout
                         android:id="@+id/ll_liked_auto_posters"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -238,6 +239,7 @@
                             android:src="@drawable/spawner_ic_arrow_right"
                             app:tint="#BDBDBD" />
                     </LinearLayout>
+                    -->
 
                 </LinearLayout>
             </androidx.cardview.widget.CardView>

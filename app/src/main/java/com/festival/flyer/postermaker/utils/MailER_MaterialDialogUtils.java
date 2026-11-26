@@ -26,6 +26,8 @@ import com.festival.flyer.postermaker.interfaces.MailER_DialogClickListener;
 import java.util.Objects;
 
 public class MailER_MaterialDialogUtils {
+    private Dialog activeRewardDialog = null;
+    private long lastRewardDialogCallTime = 0;
 
     private MailER_MaterialDialogUtils() {
     }
@@ -171,20 +173,33 @@ public class MailER_MaterialDialogUtils {
         });
     }
 
-    public void rewardDialog(Activity activity, String title, String message, MailER_DialogClickListener positiveButton, MailER_DialogClickListener negativeButton) {
-//        MaterialDialog materialDialog = new MaterialDialog.Builder(activity)
-//                .customView(R.layout.reward_dialog, false)
-//                .contentColor(Color.TRANSPARENT)
-//                .backgroundColor(Color.TRANSPARENT)
-//                .cancelable(false)
-//                .build();
+    public synchronized void rewardDialog(Activity activity, String title, String message, MailER_DialogClickListener positiveButton, MailER_DialogClickListener negativeButton) {
+        if (activity == null || activity.isFinishing()) {
+            return;
+        }
+
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastRewardDialogCallTime < 800) {
+            android.util.Log.d("DialogUtils", "⚠️ Rapid duplicate call to rewardDialog ignored!");
+            return;
+        }
+        if (activeRewardDialog != null && activeRewardDialog.isShowing()) {
+            android.util.Log.d("DialogUtils", "⚠️ Reward dialog is already open! Ignoring duplicate popup.");
+            return;
+        }
+        lastRewardDialogCallTime = now;
 
         @SuppressLint("ResourceType")
         Dialog materialDialog = new Dialog(activity, 16974126);
+        activeRewardDialog = materialDialog;
+        materialDialog.setOnDismissListener(dialog -> {
+            if (activeRewardDialog == dialog) {
+                activeRewardDialog = null;
+            }
+        });
         materialDialog.requestWindowFeature(1);
         materialDialog.setContentView(R.layout.spawner_reward_dialog);
         materialDialog.setCancelable(false);
-
 
         if (materialDialog.getWindow() != null) {
             int width = (int) (activity.getResources().getDisplayMetrics().widthPixels * 0.90);
@@ -204,11 +219,22 @@ public class MailER_MaterialDialogUtils {
 
         button2.setOnClickListener(v -> {
             if (materialDialog != null && materialDialog.isShowing()) {
-                materialDialog.dismiss();
+                try { materialDialog.dismiss(); } catch (Exception ignored) {}
             }
-            positiveButton.onClick(materialDialog);
+            activeRewardDialog = null;
+            if (positiveButton != null) {
+                positiveButton.onClick(materialDialog);
+            }
         });
-        button1.setOnClickListener(v -> negativeButton.onClick(materialDialog));
+        button1.setOnClickListener(v -> {
+            if (materialDialog != null && materialDialog.isShowing()) {
+                try { materialDialog.dismiss(); } catch (Exception ignored) {}
+            }
+            activeRewardDialog = null;
+            if (negativeButton != null) {
+                negativeButton.onClick(materialDialog);
+            }
+        });
 
         View ad_layout_container = materialDialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = materialDialog.findViewById(R.id.native_banner_ad_containers);
@@ -224,21 +250,7 @@ public class MailER_MaterialDialogUtils {
                 String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc, activity);
                 if (masterJson != null && !masterJson.isEmpty()) {
                     org.json.JSONObject root = new org.json.JSONObject(masterJson);
-                    if (root.has("premium_dialog")) {
-                        org.json.JSONObject pdObj = root.optJSONObject("premium_dialog");
-                        if (pdObj != null) {
-                            if (pdObj.has("native_ad")) {
-                                org.json.JSONObject nObj = pdObj.optJSONObject("native_ad");
-                                if (nObj != null) {
-                                    isNativeEnabled = nObj.optBoolean("enabled", false);
-                                    String nid = nObj.optString("ad_id", "");
-                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
-                                }
-                            } else {
-                                isNativeEnabled = pdObj.optBoolean("enabled", false);
-                            }
-                        }
-                    } else if (root.has("reward_dialog")) {
+                    if (root.has("reward_dialog")) {
                         org.json.JSONObject rdObj = root.optJSONObject("reward_dialog");
                         if (rdObj != null) {
                             if (rdObj.has("native_ad")) {
@@ -248,28 +260,86 @@ public class MailER_MaterialDialogUtils {
                                     String nid = nObj.optString("ad_id", "");
                                     if (!nid.trim().isEmpty()) customAdId = nid.trim();
                                 }
+                            } else if (rdObj.has("dialog_native_ad")) {
+                                org.json.JSONObject nObj = rdObj.optJSONObject("dialog_native_ad");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
                             } else {
                                 isNativeEnabled = rdObj.optBoolean("enabled", false);
                             }
                         }
+                    } else if (root.has("premium_dialog")) {
+                        org.json.JSONObject pdObj = root.optJSONObject("premium_dialog");
+                        if (pdObj != null) {
+                            if (pdObj.has("native_ad")) {
+                                org.json.JSONObject nObj = pdObj.optJSONObject("native_ad");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
+                            } else if (pdObj.has("dialog_native_ad")) {
+                                org.json.JSONObject nObj = pdObj.optJSONObject("dialog_native_ad");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
+                            } else {
+                                isNativeEnabled = pdObj.optBoolean("enabled", false);
+                            }
+                        }
                     } else if (root.has("premium_config")) {
                         org.json.JSONObject pcObj = root.optJSONObject("premium_config");
-                        if (pcObj != null && pcObj.has("dialog_native_ad")) {
-                            org.json.JSONObject nObj = pcObj.optJSONObject("dialog_native_ad");
-                            if (nObj != null) {
-                                isNativeEnabled = nObj.optBoolean("enabled", false);
-                                String nid = nObj.optString("ad_id", "");
-                                if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                        if (pcObj != null) {
+                            if (pcObj.has("dialog_native_ad")) {
+                                org.json.JSONObject nObj = pcObj.optJSONObject("dialog_native_ad");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
+                            } else if (pcObj.has("native_ad")) {
+                                org.json.JSONObject nObj = pcObj.optJSONObject("native_ad");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
+                            } else if (pcObj.has("dialog_native")) {
+                                org.json.JSONObject nObj = pcObj.optJSONObject("dialog_native");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
+                            } else if (pcObj.has("reward_dialog_native")) {
+                                org.json.JSONObject nObj = pcObj.optJSONObject("reward_dialog_native");
+                                if (nObj != null) {
+                                    isNativeEnabled = nObj.optBoolean("enabled", false);
+                                    String nid = nObj.optString("ad_id", "");
+                                    if (!nid.trim().isEmpty()) customAdId = nid.trim();
+                                }
                             }
                         }
                     }
-                }
-                if (rc.getKeysByPrefix("").contains("premium_dialog_native_enabled")) {
-                    isNativeEnabled = rc.getBoolean("premium_dialog_native_enabled");
-                }
-                if (rc.getKeysByPrefix("").contains("premium_dialog_native_id")) {
-                    String remoteId = rc.getString("premium_dialog_native_id");
-                    if (!remoteId.trim().isEmpty()) customAdId = remoteId.trim();
+                    if (root.has("premium_dialog_native_enabled")) {
+                        isNativeEnabled = root.optBoolean("premium_dialog_native_enabled", false);
+                    }
+                    if (root.has("reward_dialog_native_enabled")) {
+                        isNativeEnabled = root.optBoolean("reward_dialog_native_enabled", false);
+                    }
+                } else {
+                    if (rc.getValue("premium_dialog_native_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                        isNativeEnabled = rc.getBoolean("premium_dialog_native_enabled");
+                    }
+                    if (rc.getValue("premium_dialog_native_id").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                        String remoteId = rc.getString("premium_dialog_native_id");
+                        if (!remoteId.trim().isEmpty()) customAdId = remoteId.trim();
+                    }
                 }
             }
         } catch (Exception ignored) {}
@@ -289,8 +359,15 @@ public class MailER_MaterialDialogUtils {
 
                 @Override
                 public void onAdFailed() {
-                    boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(activity);
-                    if (!showShimmerOnFail) {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(activity);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                            shimmer_view_container.startShimmer();
+                        }
+                    } else {
                         if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
                         if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
                         if (shimmer_view_container != null) {
@@ -350,7 +427,37 @@ public class MailER_MaterialDialogUtils {
         ShimmerFrameLayout shimmer_view_container = materialDialog.findViewById(R.id.shimmer_view_container);
         if (new MailER_PreferenceClass(activity).getAdsStatus("ExitDialog_NativeAD") == 1) {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
-            loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container);
+            loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container, null, new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
+                @Override
+                public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                    if (shimmer_view_container != null) {
+                        shimmer_view_container.stopShimmer();
+                        shimmer_view_container.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
+                public void onAdFailed() {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(activity);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
+                    }
+                }
+            });
         } else {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
             if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
@@ -403,6 +510,8 @@ public class MailER_MaterialDialogUtils {
             }
         });
 
+
+
         View ad_layout_container = materialDialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = materialDialog.findViewById(R.id.native_banner_ad_containers);
         ShimmerFrameLayout shimmer_view_container = materialDialog.findViewById(R.id.shimmer_view_container);
@@ -415,7 +524,7 @@ public class MailER_MaterialDialogUtils {
         try {
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
             if (rc != null) {
-                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc, activity);
                 if (masterJson != null && !masterJson.isEmpty()) {
                     org.json.JSONObject root = new org.json.JSONObject(masterJson);
                     if (root.has("app_exit_dialog")) {
@@ -451,12 +560,43 @@ public class MailER_MaterialDialogUtils {
 
         if (isNativeEnabled && MailER_NetworkUtils.isNetworkAvailable(activity)) {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+            com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener dialogAdListener = new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
+                @Override
+                public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                    if (shimmer_view_container != null) {
+                        shimmer_view_container.stopShimmer();
+                        shimmer_view_container.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
+                public void onAdFailed() {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(activity);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
+                    }
+                }
+            };
             if ("compact".equalsIgnoreCase(adType)) {
-                loadCompactNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId);
+                loadCompactNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId, dialogAdListener);
             } else if ("medium".equalsIgnoreCase(adType)) {
-                loadMediumNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId);
+                loadMediumNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId, dialogAdListener);
             } else {
-                loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId);
+                loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container, customAdId, dialogAdListener);
             }
         } else {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
@@ -541,7 +681,37 @@ public class MailER_MaterialDialogUtils {
         ShimmerFrameLayout shimmer_view_container = materialDialog.findViewById(R.id.shimmer_view_container);
         if (new MailER_PreferenceClass(activity).getAdsStatus("ExitDialog_NativeAD") == 1) {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
-            loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container);
+            loadDialogNativeAd(native_banner_ad_container, activity, shimmer_view_container, null, new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
+                @Override
+                public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                    if (shimmer_view_container != null) {
+                        shimmer_view_container.stopShimmer();
+                        shimmer_view_container.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
+                public void onAdFailed() {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(activity);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
+                    }
+                }
+            });
         } else {
             if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
             if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);

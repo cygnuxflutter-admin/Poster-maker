@@ -77,7 +77,8 @@ public class MailER_BgCategoryTabAdapter extends RecyclerView.Adapter<MailER_BgC
         if (t.contains("festa junina")) return "🎊";
         if (t.contains("music")) return "🎵";
         if (t.contains("fitness")) return "🏋️";
-        if (t.contains("car")) return "🚗";
+        if (t.contains("carpentry") || t.contains("carpenter") || t.contains("repair")) return "🪚";
+        if (t.contains(" car") || t.startsWith("car ") || t.equals("car") || t.contains("auto") || t.contains("vehicle")) return "🚗";
         if (t.contains("coffee")) return "☕";
         if (t.contains("easter")) return "🥚";
         if (t.contains("job") || t.contains("hiring")) return "💼";
@@ -86,12 +87,12 @@ public class MailER_BgCategoryTabAdapter extends RecyclerView.Adapter<MailER_BgC
         if (t.contains("social") || t.contains("mobile") || t.contains("phone")) return "📱";
         if (t.contains("ice cream")) return "🍦";
         if (t.contains("conference")) return "🎤";
-        if (t.contains("oktober") || t.contains("festival")) return "🍻";
-        if (t.contains("carpentry") || t.contains("repair")) return "🪚";
+        if (t.contains("oktober") || t.contains("beer")) return "🍻";
+        if (t.contains("festival") || t.contains("festive") || t.contains("utsav")) return "🪔";
         if (t.contains("barber")) return "💈";
         if (t.contains("electronic") || t.contains("computer")) return "💻";
         if (t.contains("valentine") || t.contains("love")) return "❤️";
-        if (t.contains("party")) return "🎉";
+        if (t.contains("party") || t.contains("celebration")) return "🎉";
         if (t.contains("medical")) return "⚕️";
         if (t.contains("jewellery")) return "💎";
         if (t.contains("opening")) return "✂️";
@@ -106,7 +107,7 @@ public class MailER_BgCategoryTabAdapter extends RecyclerView.Adapter<MailER_BgC
         if (t.contains("tour") || t.contains("travel")) return "✈️";
         if (t.contains("autumn")) return "🍁";
         if (t.contains("giving")) return "🦃";
-        if (t.contains("sankranti")) return "🪁";
+        if (t.contains("sankranti") || t.contains("kite")) return "🪁";
         if (t.contains("republic") || t.contains("independence")) return "🇮🇳";
         if (t.contains("church")) return "⛪";
         if (t.contains("certificate") || t.contains("notice")) return "📜";
@@ -115,7 +116,7 @@ public class MailER_BgCategoryTabAdapter extends RecyclerView.Adapter<MailER_BgC
         if (t.contains("baby")) return "👶";
         if (t.contains("monsoon")) return "🌧️";
         if (t.contains("art") || t.contains("design") || t.contains("holi")) return "🎨";
-        if (t.contains("ganesh")) return "🐘";
+        if (t.contains("ganesh") || t.contains("vinayak")) return "🐘";
         if (t.contains("volunteer") || t.contains("worker")) return "🤝";
         if (t.contains("law") || t.contains("firm")) return "⚖️";
         if (t.contains("business") || t.contains("marketing")) return "📈";
@@ -157,14 +158,25 @@ public class MailER_BgCategoryTabAdapter extends RecyclerView.Adapter<MailER_BgC
         boolean isSelected = (position == selectedPosition);
         holder.llRoot.setSelected(isSelected);
 
-        if (isSelected) {
-            holder.tvText.setTextColor(Color.WHITE);
+        if (isGrid) {
+            if (isSelected) {
+                holder.tvText.setTextColor(Color.parseColor("#7B2FF7"));
+            } else {
+                holder.tvText.setTextColor(Color.parseColor("#1C1C1E"));
+            }
         } else {
-            holder.tvText.setTextColor(Color.parseColor("#21005D"));
+            if (isSelected) {
+                holder.tvText.setTextColor(Color.WHITE);
+            } else {
+                holder.tvText.setTextColor(Color.parseColor("#21005D"));
+            }
         }
 
         holder.itemView.setOnClickListener(v -> {
             if (listener != null) {
+                if (context != null && model != null) {
+                    com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackCategorySelected(context, model.getCategory_id(), model.getCategory_name(), "bg_category_tab");
+                }
                 listener.onTabClick(position, model);
             }
         });

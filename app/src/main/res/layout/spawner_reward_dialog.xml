@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="fill_parent"
-    android:layout_height="fill_parent"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:background="@android:color/transparent"
     android:orientation="vertical">
 
@@ -10,144 +10,154 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         app:cardBackgroundColor="@color/white"
-        app:cardCornerRadius="@dimen/_10sdp">
+        app:cardCornerRadius="@dimen/_14sdp"
+        app:cardUseCompatPadding="true"
+        app:cardElevation="@dimen/_6sdp">
 
-        <LinearLayout
-            android:layout_width="fill_parent"
+        <androidx.core.widget.NestedScrollView
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/white"
-            android:orientation="vertical">
-
-
-            <RelativeLayout
-                android:id="@+id/ad_layout_container"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_margin="@dimen/_10sdp"
-                android:visibility="gone">
-
-                <RelativeLayout
-                    android:id="@+id/native_banner_ad_containers"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/_200sdp"
-                    android:visibility="gone" />
-
-                <com.facebook.shimmer.ShimmerFrameLayout
-                    android:id="@+id/shimmer_view_container"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/_200sdp"
-                    android:visibility="gone"
-                    app:shimmer_auto_start="false">
-
-                    <include layout="@layout/spawner_native_ad_layout"/>
-
-                </com.facebook.shimmer.ShimmerFrameLayout>
-
-            </RelativeLayout>
-
-            <RelativeLayout
-                android:id="@+id/header"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content">
-
-                <TextView
-                    android:id="@+id/title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_centerInParent="true"
-                    android:layout_margin="@dimen/_10sdp"
-                    android:fontFamily="@font/spawner_visbyroundcf_bold"
-                    android:text="@string/app_name"
-                    android:textColor="@color/black"
-                    android:textSize="@dimen/_18ssp" />
-
-            </RelativeLayout>
-
-            <View
-                android:layout_width="fill_parent"
-                android:layout_height="5.0dip"
-                android:layout_marginLeft="@dimen/_10sdp"
-                android:layout_marginRight="@dimen/_10sdp"
-                android:background="@drawable/spawner_seprator_line"
-                android:backgroundTint="@color/purple_200" />
-
-            <TextView
-                android:id="@+id/description"
-                android:layout_width="fill_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/_15sdp"
-                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                android:gravity="center_horizontal"
-                android:text="@string/app_name"
-                android:textColor="@color/black"
-                android:textSize="@dimen/_15ssp" />
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:fillViewport="true">
 
             <LinearLayout
-                android:layout_width="fill_parent"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="@dimen/_20sdp"
-                android:orientation="horizontal"
-                android:weightSum="1">
+                android:background="@color/white"
+                android:orientation="vertical">
 
-                <LinearLayout
-                    android:layout_width="0dp"
+                <RelativeLayout
+                    android:id="@+id/ad_layout_container"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="0.05" />
+                    android:layout_margin="@dimen/_8sdp"
+                    android:visibility="gone">
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_weight="0.45"
-                    android:gravity="center">
+                    <RelativeLayout
+                        android:id="@+id/native_banner_ad_containers"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/_150sdp"
+                        android:visibility="gone" />
+
+                    <com.facebook.shimmer.ShimmerFrameLayout
+                        android:id="@+id/shimmer_view_container"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/_150sdp"
+                        android:visibility="gone"
+                        app:shimmer_auto_start="true"
+                        app:shimmer_base_alpha="0.55"
+                        app:shimmer_highlight_alpha="1.0"
+                        app:shimmer_duration="1200">
+
+                        <include layout="@layout/spawner_dialog_native_shimmer"/>
+
+                    </com.facebook.shimmer.ShimmerFrameLayout>
+
+                </RelativeLayout>
+
+                <RelativeLayout
+                    android:id="@+id/header"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
 
                     <TextView
-                        android:id="@+id/button1"
-                        android:layout_width="match_parent"
-                        android:layout_height="@dimen/_30sdp"
-                        android:layout_gravity="center"
-                        android:layout_marginStart="@dimen/_10sdp"
-                        android:layout_marginEnd="@dimen/_10sdp"
-                        android:background="@drawable/spawner_rounded_border"
-                        android:backgroundTint="#3F3F3F"
-                        android:fontFamily="@font/spawner_visbyroundcf_medium"
-                        android:gravity="center"
-                        android:text="@string/no_thanks"
+                        android:id="@+id/title"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_centerInParent="true"
+                        android:layout_margin="@dimen/_6sdp"
+                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                        android:text="@string/app_name"
                         android:textColor="@color/black"
-                        android:textSize="@dimen/_12ssp"
-                        android:textStyle="bold" />
-                </LinearLayout>
+                        android:textSize="@dimen/_16ssp" />
+
+                </RelativeLayout>
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/_1sdp"
+                    android:layout_marginStart="@dimen/_12sdp"
+                    android:layout_marginEnd="@dimen/_12sdp"
+                    android:layout_marginTop="@dimen/_2sdp"
+                    android:layout_marginBottom="@dimen/_4sdp"
+                    android:background="#E0E0E0" />
+
+                <TextView
+                    android:id="@+id/description"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/_8sdp"
+                    android:layout_marginStart="@dimen/_14sdp"
+                    android:layout_marginEnd="@dimen/_14sdp"
+                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                    android:gravity="center_horizontal"
+                    android:text="@string/app_name"
+                    android:textColor="#333333"
+                    android:textSize="@dimen/_13ssp" />
 
                 <LinearLayout
-                    android:layout_width="0dp"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_gravity="center"
-                    android:layout_weight="0.45"
-                    android:gravity="center">
+                    android:layout_marginTop="@dimen/_12sdp"
+                    android:layout_marginBottom="@dimen/_14sdp"
+                    android:layout_marginStart="@dimen/_12sdp"
+                    android:layout_marginEnd="@dimen/_12sdp"
+                    android:orientation="horizontal"
+                    android:weightSum="1">
 
-                    <TextView
-                        android:id="@+id/button2"
-                        android:layout_width="match_parent"
-                        android:layout_height="@dimen/_30sdp"
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
                         android:layout_gravity="center"
-                        android:layout_marginStart="@dimen/_10sdp"
-                        android:layout_marginEnd="@dimen/_10sdp"
-                        android:background="@drawable/spawner_btn_rounded_text_bg"
-                        android:fontFamily="@font/spawner_visbyroundcf_medium"
-                        android:gravity="center"
-                        android:text="@string/watch_now"
-                        android:textColor="@color/white"
-                        android:textSize="@dimen/_12ssp"
-                        android:textStyle="bold" />
+                        android:layout_weight="0.48"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/button1"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/_32sdp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/spawner_rounded_border"
+                            android:backgroundTint="#3F3F3F"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:gravity="center"
+                            android:text="@string/no_thanks"
+                            android:textColor="@color/black"
+                            android:textSize="@dimen/_11ssp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="0.04" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:layout_weight="0.48"
+                        android:gravity="center">
+
+                        <TextView
+                            android:id="@+id/button2"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/_32sdp"
+                            android:layout_gravity="center"
+                            android:background="@drawable/spawner_btn_rounded_text_bg"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:gravity="center"
+                            android:text="@string/watch_now"
+                            android:textColor="@color/white"
+                            android:textSize="@dimen/_11ssp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
 
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="0.05" />
             </LinearLayout>
 
-        </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
     </androidx.cardview.widget.CardView>
 

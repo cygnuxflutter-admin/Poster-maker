@@ -100,7 +100,11 @@ public class MailER_MakeItYoursPosterActivity extends AppCompatActivity {
                                     Intent intent = new Intent(MailER_MakeItYoursPosterActivity.this, MailER_MakeItYoursEditorActivity.class);
                                     // Because we stored the full image URL in post_thumb:
                                     intent.putExtra("poster_image", posterList.get(position).getPost_thumb());
-                                    startActivity(intent);
+                                    if (!b) {
+                                        com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_MakeItYoursPosterActivity.this, () -> startActivity(intent));
+                                    } else {
+                                        startActivity(intent);
+                                    }
                                 }
                             });
                             

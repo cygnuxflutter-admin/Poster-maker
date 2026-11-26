@@ -40,8 +40,16 @@ public class MailER_AllBgCategoriesActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_AllBgCategoriesActivity.this, "all_bg_categories", "home_screen");
+                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_AllBgCategoriesActivity.this, () -> finish());
+            }
+        });
+
         ImageView icBack = findViewById(R.id.ic_back);
-        icBack.setOnClickListener(v -> finish());
+        icBack.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
         
         // Note: Title says "All Categories" based on spawner_activity_all_categories_full.xml which is fine as per Image 3.
 

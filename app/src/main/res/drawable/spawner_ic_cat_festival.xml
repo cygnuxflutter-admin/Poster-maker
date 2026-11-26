@@ -1,0 +1,38 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Diya Base Shadow -->
+    <path
+        android:fillColor="#E65100"
+        android:pathData="M7,22c0,3.87 4.03,7 9,7s9,-3.13 9,-7c0,-0.6 -0.1,-1.18 -0.3,-1.72C23.2,21.8 19.8,23 16,23s-7.2,-1.2 -8.7,-2.72C7.1,20.82 7,21.4 7,22z" />
+    <!-- Diya Bowl Body -->
+    <path
+        android:fillColor="#F57C00"
+        android:pathData="M5,19c0,5 4.92,9 11,9s11,-4 11,-9c0,-1.5 -4.92,-2 -11,-2s-11,0.5 -11,2z" />
+    <!-- Diya Rim / Oil Surface -->
+    <path
+        android:fillColor="#FFA726"
+        android:pathData="M6,19c0,2.2 4.48,4 10,4s10,-1.8 10,-4c0,-2.2 -4.48,-4 -10,-4s-10,1.8 -10,4z" />
+    <!-- Golden Oil Inside -->
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M8,19c0,1.4 3.58,2.5 8,2.5s8,-1.1 8,-2.5c0,-1.4 -3.58,-2.5 -8,-2.5s-8,1.1 -8,2.5z" />
+    <!-- Outer Flame -->
+    <path
+        android:fillColor="#FF3D00"
+        android:pathData="M16,3c-3,4.5 -5,8 -5,11.5c0,3.04 2.24,5.5 5,5.5s5,-2.46 5,-5.5C21,11 19,7.5 16,3z" />
+    <!-- Middle Flame -->
+    <path
+        android:fillColor="#FF9100"
+        android:pathData="M16,6c-2,3.2 -3.5,6 -3.5,8.5c0,2.2 1.57,4 3.5,4s3.5,-1.8 3.5,-4C19.5,12 18,9.2 16,6z" />
+    <!-- Inner Core Flame -->
+    <path
+        android:fillColor="#FFF59D"
+        android:pathData="M16,10c-1,1.8 -1.8,3.5 -1.8,5c0,1.1 0.8,2 1.8,2s1.8,-0.9 1.8,-2C17.8,13.5 17,11.8 16,10z" />
+    <!-- Light Sparkle Top Right -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M24,7l0.8,1.8 1.8,0.8 -1.8,0.8 -0.8,1.8 -0.8,-1.8 -1.8,-0.8 1.8,-0.8z" />
+</vector>

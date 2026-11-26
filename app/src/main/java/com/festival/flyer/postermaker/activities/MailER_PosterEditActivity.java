@@ -79,6 +79,7 @@ import com.festival.flyer.postermaker.utils.MailER_FileUtils;
 import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 import com.festival.flyer.postermaker.utils.MailER_NetworkUtils;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.festival.flyer.postermaker.utils.MailER_SizeUtils;
 import com.festival.flyer.postermaker.utils.MailER_TimeUtils;
 import com.festival.flyer.postermaker.view.MailER_AspectRatioFrameLayout;
@@ -101,6 +102,9 @@ import java.util.List;
 import java.util.Objects;
 
 public class MailER_PosterEditActivity extends AppCompatActivity implements View.OnClickListener, MailER_StickersFragment.GetSnapListener, MailER_AutofitTextRel.TouchEventListener, MailER_ResizableStickerView.TouchEventListener {
+    private Dialog activeEditorDialog = null;
+    private long lastDownloadClickTime = 0;
+    private long lastUndoRedoClickTime = 0;
 
     @SuppressLint("StaticFieldLeak")
     public static RelativeLayout txt_stkr_rel;
@@ -139,6 +143,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private int undo_progress = 0;
     private int redo_progress = 0;
     private int undoRedoActionCount = 0;
+    private static int resetActionCount = 0;
+    private long lastResetClickTime = 0;
     private String bg_path;
     private int view_width, view_height;
     private float view_x, view_y, view_rotation;
@@ -173,6 +179,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         
+        if (savedInstanceState == null) {
+            resetActionCount = 0;
+            undoRedoActionCount = 0;
+        }
+        
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         setContentView(R.layout.spawner_activity_poster_edit);
@@ -188,6 +199,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     return;
                 }
                 if (isPosterSaved) {
+                    com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_PosterEditActivity.this, "poster_editor", "home_screen");
                     finish();
                     return;
                 }
@@ -247,7 +259,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         } else {
             int result = ContextCompat.checkSelfPermission(PosterEditActivity.this, READ_EXTERNAL_STORAGE);
             int result1 = ContextCompat.checkSelfPermission(PosterEditActivity.this, WRITE_EXTERNAL_STORAGE);
-            return result == PackageManager.PERMISSION_GRANTED && result1 == PackageManager.PERMISSION_GRANTED;
+            return result == 0 && result1 == 0;
         }*//*
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != PERMISSION_GRANTED ||
@@ -374,6 +386,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         text_info = intent.getParcelableArrayListExtra("text");
         template_id = intent.getIntExtra("template_id", 0);
 
+        MailER_AnalyticsManager.getInstance().trackEditorOpened(this, template_id, template_type, "template_selection");
+
         DisplayMetrics metrics = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getMetrics(metrics);
 
@@ -466,6 +480,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     @Override
     public void onDelete(View view) {
+        com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "element_deleted_" + (view instanceof MailER_AutofitTextRel ? "text" : "sticker"), template_id);
         child_position = txt_stkr_rel.indexOfChild(view);
         hideAllControls();
         hideEffectControl();
@@ -782,66 +797,64 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         int id = v.getId();
 
         if (id == R.id.add_text) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                hideAllControls();
-                hideStickerControl();
-                hideEffectControl();
-                hideListControl();
-                showTextDialog("", null);
-            });
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "add_text", template_id);
+            hideAllControls();
+            hideStickerControl();
+            hideEffectControl();
+            hideListControl();
+            showTextDialog("", null);
 
         } else if (id == R.id.add_sticker) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                hideAllControls();
-                hideEffectControl();
-                hideListControl();
-                if (lay_sticker.getVisibility() == View.GONE) {
-                    lay_sticker.setVisibility(View.VISIBLE);
-                    save_ly.setVisibility(View.GONE);
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "add_sticker", template_id);
+            hideAllControls();
+            hideEffectControl();
+            hideListControl();
+            if (lay_sticker.getVisibility() == View.GONE) {
+                lay_sticker.setVisibility(View.VISIBLE);
+                save_ly.setVisibility(View.GONE);
 //                    img_sticker.setImageTintList(getResources().getColorStateList(R.color.blue));
-                    txtHeader.setText("Choose Sticker");
-                    return;
-                }
-                hideStickerControl();
-            });
+                txtHeader.setText("Choose Sticker");
+                return;
+            }
+            hideStickerControl();
 
         } else if (id == R.id.add_effect) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                hideAllControls();
-                hideStickerControl();
-                hideListControl();
-                if (lay_effects.getVisibility() == View.GONE) {
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "add_effect", template_id);
+            hideAllControls();
+            hideStickerControl();
+            hideListControl();
+            if (lay_effects.getVisibility() == View.GONE) {
 //                lay_effects.startAnimation(AnimClass.getAnimUp(this));
-                    lay_effects.setVisibility(View.VISIBLE);
+                lay_effects.setVisibility(View.VISIBLE);
 //                    img_effect.setImageTintList(getResources().getColorStateList(R.color.blue));
-                    return;
-                }
-                hideEffectControl();
-            });
+                return;
+            }
+            hideEffectControl();
+
         } else if (id == R.id.add_user_image) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                hideAllControls();
-                hideStickerControl();
-                hideEffectControl();
-                hideListControl();
-                showUserDialog();
-            });
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "add_user_image", template_id);
+            hideAllControls();
+            hideStickerControl();
+            hideEffectControl();
+            hideListControl();
+            showUserDialog();
+
         } else if (id == R.id.add_bg) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                hideAllControls();
-                hideStickerControl();
-                hideEffectControl();
-                hideListControl();
-                if (MailER_NetworkUtils.isNetworkAvailable(this)) {
-                    Intent intent = new Intent(this, MailER_BackgroundSelectionActivity.class);
-                    intent.putExtra("mode", "user");
-                    startActivityForResult(intent, INTENT_FOR_BG);
-                } else {
-                    Toast.makeText(this, "Make sure you are connected to internet!!", Toast.LENGTH_SHORT).show();
-                }
-            });
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "change_background", template_id);
+            hideAllControls();
+            hideStickerControl();
+            hideEffectControl();
+            hideListControl();
+            if (MailER_NetworkUtils.isNetworkAvailable(this)) {
+                Intent intent = new Intent(this, MailER_BackgroundSelectionActivity.class);
+                intent.putExtra("mode", "user");
+                startActivityForResult(intent, INTENT_FOR_BG);
+            } else {
+                Toast.makeText(this, "Make sure you are connected to internet!!", Toast.LENGTH_SHORT).show();
+            }
 
         } else if (id == R.id.btn_layControls) {
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "layer_controls", template_id);
             hideAllControls();
             hideStickerControl();
             hideEffectControl();
@@ -857,6 +870,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             }
             hideListControl();
         } else if (id == R.id.btn_save_template) {
+            MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "save_template", template_id);
             hideAllControls();
             hideStickerControl();
             hideEffectControl();
@@ -864,14 +878,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (btn_watermark_remove != null) {
                 btn_watermark_remove.setVisibility(View.GONE);
             }
-            boolean isDownloadAdEnabled = prefManager != null ? prefManager.getBoolean("editor_download_ad_enabled", true) : true;
-            if (!isDownloadAdEnabled) {
-                new saveTemplateAsync(false).execute();
-            } else {
-                MyApplication.showInterstitialAdWithOutCount(MailER_PosterEditActivity.this, () -> {
-                    new saveTemplateAsync(false).execute();
-                });
-            }
+            startDownloadProcess(false);
         } else if (id == R.id.btn_save_poster) {
             hideAllControls();
             hideStickerControl();
@@ -882,18 +889,18 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             }
             startDownloadProcess(true);
         } else if (id == R.id.btn_reset) {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                MailER_MaterialDialogUtils.getInstance().resetDialog(this, materialDialog -> {
-                    MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(this);
-                    dh.deleteUndoTemplateInfo();
-                    dh.deleteRedoTemplateInfo();
-                    if (materialDialog != null && materialDialog.isShowing())
-                        materialDialog.dismiss();
-                    recreate();
-                }, materialDialog -> {
-                    if (materialDialog != null && materialDialog.isShowing())
-                        materialDialog.dismiss();
-                });
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastResetClickTime < 600) {
+                return;
+            }
+            lastResetClickTime = now;
+            MailER_MaterialDialogUtils.getInstance().resetDialog(this, materialDialog -> {
+                if (materialDialog != null && materialDialog.isShowing())
+                    materialDialog.dismiss();
+                checkResetAdAndExecute();
+            }, materialDialog -> {
+                if (materialDialog != null && materialDialog.isShowing())
+                    materialDialog.dismiss();
             });
         } else if (id == R.id.btn_undo) {
             if (undo_progress == 0) {
@@ -926,7 +933,186 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         hideEffectControl();
     }
 
+    private void checkResetAdAndExecute() {
+        if (prefManager == null) {
+            prefManager = new MailER_PreferenceClass(this);
+        }
+
+        boolean isResetAdEnabled = prefManager.getBoolean("editor_reset_ad_enabled", true);
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null && rc.getValue("editor_reset_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                isResetAdEnabled = rc.getBoolean("editor_reset_ad_enabled");
+            }
+        } catch (Exception ignored) {}
+
+        if (!isResetAdEnabled) {
+            performResetAction();
+            return;
+        }
+
+        int freeAllowed = prefManager.getInt("editor_free_reset_allowed", 1);
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null && rc.getValue("editor_free_reset_allowed").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                freeAllowed = (int) rc.getLong("editor_free_reset_allowed");
+            }
+        } catch (Exception ignored) {}
+
+        if (resetActionCount < freeAllowed) {
+            resetActionCount++;
+            performResetAction();
+        } else {
+            showResetAdDialog();
+        }
+    }
+
+    private void performResetAction() {
+        if (isFinishing() || isDestroyed()) return;
+
+        runOnUiThread(() -> {
+            try {
+                MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(this);
+                dh.deleteUndoTemplateInfo();
+                dh.deleteRedoTemplateInfo();
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+
+            undo_progress = 0;
+            redo_progress = 0;
+            if (btn_undo != null) {
+                btn_undo.setImageResource(R.drawable.spawner_ic_n_left_rotate);
+            }
+            if (btn_redo != null) {
+                btn_redo.setImageResource(R.drawable.spawner_ic_n_right_rotate);
+            }
+
+            hideAllControls();
+            hideStickerControl();
+            hideEffectControl();
+            hideListControl();
+
+            if (txt_stkr_rel != null) {
+                txt_stkr_rel.removeAllViews();
+            }
+
+            if (trans_img != null) {
+                trans_img.setImageDrawable(null);
+            }
+            effect_name = "";
+            if (effectController != null && effectController.effect_alpha_seekbar != null) {
+                effectController.effect_alpha_seekbar.setProgress(0);
+            }
+
+            try {
+                if (mMaterialDialog == null || !mMaterialDialog.isShowing()) {
+                    mMaterialDialog = MailER_MaterialDialogUtils.getInstance().createAnimationDialog(this);
+                    if (mMaterialDialog.getWindow() != null) {
+                        mMaterialDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+                    }
+                    mMaterialDialog.setCancelable(false);
+                    mMaterialDialog.show();
+                }
+            } catch (Exception ignored) {}
+
+            boolean loadUserFrame = getIntent().getBooleanExtra("loadUserFrame", true);
+            if (template_type != null && template_type.equals("MY_TEMP")) {
+                String bg_image = getIntent().getStringExtra("bg_path");
+                if (loadUserFrame && bg_image != null) {
+                    new setPosterAsync(true, Uri.parse(bg_image)).execute();
+                } else {
+                    new setPosterAsync(false, null).execute();
+                }
+            } else {
+                int position = getIntent().getIntExtra("position", 0);
+                new LoadUserPosterAsync(position).execute();
+            }
+        });
+    }
+
+    private void showResetAdDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
+
+        Dialog dialog = new Dialog(MailER_PosterEditActivity.this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
+        dialog.requestWindowFeature(1);
+        dialog.setContentView(R.layout.spawner_dialog_editor_timer_reward);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        if (dialog.getWindow() != null) {
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
+            dialog.getWindow().setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
+
+        TextView tvTitle = dialog.findViewById(R.id.tv_dialog_title);
+        TextView tvDesc = dialog.findViewById(R.id.tv_dialog_description);
+        TextView btnCancel = dialog.findViewById(R.id.btn_dialog_cancel);
+        TextView btnWatchAd = dialog.findViewById(R.id.btn_dialog_watch);
+
+        tvTitle.setText("Unlock Reset Poster");
+        tvDesc.setText("You've used your free reset limit. Watch a short video to reset your poster design!");
+        btnWatchAd.setText("Watch Ad");
+        btnCancel.setText("Cancel");
+
+        btnCancel.setOnClickListener(v -> dialog.dismiss());
+
+        String adType = prefManager != null ? prefManager.getDataType("editor_reset_ad_type", "reward") : "reward";
+
+        btnWatchAd.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_reset_reward", "poster_editor");
+            btnWatchAd.setEnabled(false);
+            if ("interstitial".equalsIgnoreCase(adType)) {
+                MyApplication.showInterstitialAdWithOutCount(MailER_PosterEditActivity.this, () -> {
+                    runOnUiThread(() -> {
+                        btnWatchAd.setEnabled(true);
+                        try {
+                            if (dialog.isShowing()) dialog.dismiss();
+                        } catch (Exception ignored) {}
+                        resetActionCount = 0;
+                        Toast.makeText(MailER_PosterEditActivity.this, "Reset Unlocked!", Toast.LENGTH_SHORT).show();
+                        performResetAction();
+                    });
+                });
+            } else {
+                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                    @Override
+                    public void onRewardEarned() {
+                        runOnUiThread(() -> {
+                            btnWatchAd.setEnabled(true);
+                            try {
+                                if (dialog.isShowing()) dialog.dismiss();
+                            } catch (Exception ignored) {}
+                            resetActionCount = 0;
+                            Toast.makeText(MailER_PosterEditActivity.this, "Reset Unlocked!", Toast.LENGTH_SHORT).show();
+                            performResetAction();
+                        });
+                    }
+
+                    @Override
+                    public void onRewardSkipped() {
+                        runOnUiThread(() -> {
+                            btnWatchAd.setEnabled(true);
+                            Toast.makeText(MailER_PosterEditActivity.this, "Watch full ad to reset poster!", Toast.LENGTH_SHORT).show();
+                        });
+                    }
+                });
+            }
+        });
+
+        dialog.show();
+    }
+
     private void checkUndoRedoAdAndExecute(boolean isUndo) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastUndoRedoClickTime < 600) {
+            return;
+        }
+        lastUndoRedoClickTime = now;
         if (prefManager == null) {
             prefManager = new MailER_PreferenceClass(this);
         }
@@ -977,8 +1163,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     private void showUndoRedoAdDialog(boolean isUndo) {
         if (isFinishing() || isDestroyed()) return;
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
 
         Dialog dialog = new Dialog(MailER_PosterEditActivity.this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
         dialog.requestWindowFeature(1);
         dialog.setContentView(R.layout.spawner_dialog_editor_timer_reward);
         dialog.setCancelable(false);
@@ -1005,6 +1194,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         String adType = prefManager != null ? prefManager.getDataType("editor_undo_redo_ad_type", "reward") : "reward";
 
         btnWatchAd.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_download_reward", "poster_editor");
             btnWatchAd.setEnabled(false);
             if ("interstitial".equalsIgnoreCase(adType)) {
                 MyApplication.showInterstitialAdWithOutCount(MailER_PosterEditActivity.this, () -> {
@@ -1038,13 +1228,19 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     private void startDownloadProcess(boolean isPoster) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastDownloadClickTime < 500) {
+            return;
+        }
+        lastDownloadClickTime = now;
+        MailER_AnalyticsManager.getInstance().trackDownloadClicked(this, template_id, "poster_editor");
         if (prefManager == null) {
             prefManager = new MailER_PreferenceClass(this);
         }
 
         boolean isDownloadAdEnabled = prefManager.getBoolean("editor_download_ad_enabled", true);
         boolean askWatermark = prefManager.getBoolean("editor_ask_watermark_removal", true);
-        int freeAllowed = prefManager.getInt("editor_free_downloads_allowed", 2);
+        int freeAllowed = isPoster ? prefManager.getInt("editor_free_downloads_allowed", 2) : prefManager.getInt("editor_free_saves_allowed", 2);
 
         try {
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
@@ -1054,7 +1250,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     org.json.JSONObject obj = new org.json.JSONObject(masterJson);
                     if (obj.has("editor")) {
                         org.json.JSONObject edObj = obj.getJSONObject("editor");
-                        if (edObj.has("download")) {
+                        if (!isPoster && (edObj.has("save") || edObj.has("save_template"))) {
+                            org.json.JSONObject stObj = edObj.has("save") ? edObj.getJSONObject("save") : edObj.getJSONObject("save_template");
+                            isDownloadAdEnabled = stObj.optBoolean("enabled", isDownloadAdEnabled);
+                            freeAllowed = stObj.optInt("free_saves_allowed", stObj.optInt("free_count", stObj.optInt("free_allowed", freeAllowed)));
+                        } else if (edObj.has("download")) {
                             org.json.JSONObject dlObj = edObj.getJSONObject("download");
                             isDownloadAdEnabled = dlObj.optBoolean("enabled", isDownloadAdEnabled);
                             askWatermark = dlObj.optBoolean("ask_watermark_removal", askWatermark);
@@ -1062,36 +1262,41 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                         }
                     }
                 } else {
-                    if (rc.getValue("editor_download_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    if (!isPoster && rc.getValue("editor_save_template_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                        isDownloadAdEnabled = rc.getBoolean("editor_save_template_ad_enabled");
+                    } else if (rc.getValue("editor_download_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                         isDownloadAdEnabled = rc.getBoolean("editor_download_ad_enabled");
                     }
                     if (rc.getValue("editor_ask_watermark_removal").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                         askWatermark = rc.getBoolean("editor_ask_watermark_removal");
                     }
-                    if (rc.getValue("editor_free_downloads_allowed").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    if (!isPoster && rc.getValue("editor_free_saves_allowed").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                        freeAllowed = (int) rc.getLong("editor_free_saves_allowed");
+                    } else if (rc.getValue("editor_free_downloads_allowed").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                         freeAllowed = (int) rc.getLong("editor_free_downloads_allowed");
                     }
                 }
             }
         } catch (Exception ignored) {}
 
-        // 1. If download ads are completely disabled via Remote Config ("enabled": false)
+        // 1. If download/save ads are completely disabled via Remote Config ("enabled": false)
         // Direct save with NO ADS and NO POPUP!
         if (!isDownloadAdEnabled) {
             new saveTemplateAsync(isPoster).execute();
             return;
         }
 
-        // 2. Check if user still has free downloads remaining
-        int totalDownloads = prefManager.getInt("TotalDownloadsCount", 0);
-        if (totalDownloads < freeAllowed) {
-            prefManager.setInt("TotalDownloadsCount", totalDownloads + 1);
+        // 2. Check if user still has free downloads/saves remaining
+        String countKey = isPoster ? "TotalDownloadsCount" : "TotalSavesCount";
+        int totalCount = prefManager.getInt(countKey, 0);
+        if (totalCount < freeAllowed) {
+            prefManager.setInt(countKey, totalCount + 1);
             new saveTemplateAsync(isPoster).execute();
             return;
         }
 
-        // 3. Free downloads exhausted: prompt for watermark removal ad or download ad
-        if (askWatermark && rl_watermark != null && rl_watermark.getVisibility() == View.VISIBLE) {
+        // 3. Free downloads/saves exhausted: prompt for watermark removal ad or download/save ad
+        if (isPoster && askWatermark && rl_watermark != null && rl_watermark.getVisibility() == View.VISIBLE) {
             showWatermarkDownloadPromptDialog(isPoster);
         } else {
             showDownloadAdDialog(isPoster);
@@ -1140,8 +1345,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     private void showWatermarkDownloadPromptDialog(boolean isPoster) {
         if (isFinishing() || isDestroyed()) return;
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
 
         Dialog dialog = new Dialog(MailER_PosterEditActivity.this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
         dialog.requestWindowFeature(1);
         dialog.setContentView(R.layout.spawner_dialog_watermark_download);
         dialog.setCancelable(false);
@@ -1191,8 +1399,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     private void showDownloadAdDialog(boolean isPoster) {
         if (isFinishing() || isDestroyed()) return;
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
 
         Dialog dialog = new Dialog(MailER_PosterEditActivity.this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
         dialog.requestWindowFeature(1);
         dialog.setContentView(R.layout.spawner_dialog_editor_timer_reward);
         dialog.setCancelable(false);
@@ -1209,25 +1420,60 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         TextView btnCancel = dialog.findViewById(R.id.btn_dialog_cancel);
         TextView btnWatchAd = dialog.findViewById(R.id.btn_dialog_watch);
 
-        tvTitle.setText("Premium Download");
-        tvDesc.setText("Watch a short video to download your poster in High Quality!");
+        if (isPoster) {
+            tvTitle.setText("Premium Download");
+            tvDesc.setText("Watch a short video to download your poster in High Quality!");
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "shown", "editor_download_reward", "poster_editor");
+            MailER_AnalyticsManager.getInstance().trackWatermarkRemoveClicked(MailER_PosterEditActivity.this, "poster_editor");
+        } else {
+            tvTitle.setText("Save Template");
+            tvDesc.setText("Watch a short video to save your template design to My Designs!");
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "shown", "editor_save_template_reward", "poster_editor");
+        }
         btnWatchAd.setText("Watch Ad");
         btnCancel.setText("Cancel");
 
-        btnCancel.setOnClickListener(v -> dialog.dismiss());
+        btnCancel.setOnClickListener(v -> {
+            String eventType = isPoster ? "editor_download_reward" : "editor_save_template_reward";
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "dismissed", eventType, "poster_editor");
+            dialog.dismiss();
+        });
 
-        String adType = prefManager != null ? prefManager.getDataType("editor_download_ad_type", "reward") : "reward";
+        String adType = "reward";
+        String customAdId = null;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject obj = new org.json.JSONObject(masterJson);
+                    if (obj.has("editor")) {
+                        org.json.JSONObject edObj = obj.getJSONObject("editor");
+                        org.json.JSONObject targetObj = (!isPoster && (edObj.has("save") || edObj.has("save_template"))) 
+                            ? (edObj.has("save") ? edObj.getJSONObject("save") : edObj.getJSONObject("save_template")) 
+                            : (edObj.has("download") ? edObj.getJSONObject("download") : null);
+                        if (targetObj != null) {
+                            adType = targetObj.optString("ad_type", "reward");
+                            customAdId = targetObj.optString("ad_id", null);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        final String finalAdId = customAdId;
+        final String finalAdType = adType;
 
         btnWatchAd.setOnClickListener(v -> {
             btnWatchAd.setEnabled(false);
-            if ("interstitial".equalsIgnoreCase(adType)) {
+            if ("interstitial".equalsIgnoreCase(finalAdType)) {
                 MyApplication.showInterstitialAdWithOutCount(MailER_PosterEditActivity.this, () -> {
                     btnWatchAd.setEnabled(true);
                     dialog.dismiss();
                     new saveTemplateAsync(isPoster).execute();
                 });
             } else {
-                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                MailER_RewardVideoManager.OnRewardVideoResultListener rewardListener = new MailER_RewardVideoManager.OnRewardVideoResultListener() {
                     @Override
                     public void onRewardEarned() {
                         btnWatchAd.setEnabled(true);
@@ -1238,9 +1484,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     @Override
                     public void onRewardSkipped() {
                         btnWatchAd.setEnabled(true);
-                        Toast.makeText(MailER_PosterEditActivity.this, "Watch full ad to download poster!", Toast.LENGTH_SHORT).show();
+                        Toast.makeText(MailER_PosterEditActivity.this, isPoster ? "Watch full ad to download poster!" : "Watch full ad to save template!", Toast.LENGTH_SHORT).show();
                     }
-                });
+                };
+
+                if (finalAdId != null && !finalAdId.isEmpty()) {
+                    MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, finalAdId, rewardListener);
+                } else {
+                    MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, rewardListener);
+                }
             }
         });
 
@@ -1300,11 +1552,21 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
                 @Override
                 public void onAdFailed() {
-                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
-                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
-                    if (shimmer_view_container != null) {
-                        shimmer_view_container.stopShimmer();
-                        shimmer_view_container.setVisibility(View.GONE);
+                    boolean showShimmer = MailER_PreferenceClass.isDialogShimmerOnFail(MailER_PosterEditActivity.this);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
                     }
                 }
             });
@@ -1324,11 +1586,12 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         });
 
         img_camera.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "image_source_camera", template_id);
 
 //            if (SDK_INT >= Build.VERSION_CODES.M) {
-//                if (checkSelfPermission("android.permission.CAMERA") != PackageManager.PERMISSION_GRANTED
-//                        || checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED
-//                        || checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED) {
+//                if (checkSelfPermission("android.permission.CAMERA") != 0
+//                        || checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != 0
+//                        || checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != 0) {
 //                    if (ActivityCompat.shouldShowRequestPermissionRationale(MailER_PosterEditActivity.this, WRITE_EXTERNAL_STORAGE)
 //                            || ActivityCompat.shouldShowRequestPermissionRationale(MailER_PosterEditActivity.this, READ_EXTERNAL_STORAGE)) {
 //                        requestPermissions(new String[]{"android.permission.CAMERA", "android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}, PERMISSION_GRANTED);
@@ -1372,10 +1635,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         });
 
         img_gallery.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "image_source_gallery", template_id);
 
 //            if (SDK_INT >= Build.VERSION_CODES.M) {
-//                if (checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED
-//                        || checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != PackageManager.PERMISSION_GRANTED) {
+//                if (checkSelfPermission("android.permission.READ_EXTERNAL_STORAGE") != 0
+//                        || checkSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") != 0) {
 //                    if (ActivityCompat.shouldShowRequestPermissionRationale(MailER_PosterEditActivity.this, WRITE_EXTERNAL_STORAGE)
 //                            || ActivityCompat.shouldShowRequestPermissionRationale(MailER_PosterEditActivity.this, READ_EXTERNAL_STORAGE)) {
 //                        requestPermissions(new String[]{"android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"}, PERMISSION_GRANTED);
@@ -1412,17 +1676,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         fitEditText.setText(text);
         cancel.setOnClickListener(v -> dialog.dismiss());
         add.setOnClickListener(v -> {
-            MyApplication.showEditInterstitialAd(this, () -> {
-                String string = fitEditText.getText().toString();
-                if (string.length() == 0) {
-                    Toast.makeText(MailER_PosterEditActivity.this, "Please enter text here.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
+            String string = fitEditText.getText().toString();
+            if (string.length() == 0) {
+                Toast.makeText(MailER_PosterEditActivity.this, "Please enter text here.", Toast.LENGTH_SHORT).show();
+                return;
+            }
 
-                addOrChangeText(string, autofitTextRel);
+            addOrChangeText(string, autofitTextRel);
 
-                dialog.dismiss();
-            });
+            dialog.dismiss();
         });
 
         if (dialog.getWindow() != null) {
@@ -1436,40 +1698,30 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private void requestPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ActivityCompat.requestPermissions(this, new String[]{
-                    Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.CAMERA
-
+                    Manifest.permission.CAMERA
             }, 1);
-        } else {
-            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE,
-                    Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.CAMERA
-
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            ActivityCompat.requestPermissions(this, new String[]{
+                    Manifest.permission.READ_EXTERNAL_STORAGE,
+                    Manifest.permission.CAMERA
             }, 1);
         }
-
     }
 
     private boolean checkPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            int result1 = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES);
-            int result2 = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
-
-            if (result1 == 0 && result2 == 0) {
-                return true;
-            }
-        } else {
-            int result = ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE);
-            int result1 = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE);
-            int result2 = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
-
-            if (result == 0 && result1 == 0 && result2 == 0) {
-                return true;
-            }
+            int camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
+            return camera == 0;
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            int read = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE);
+            int camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
+            return read == 0 && camera == 0;
         }
-
-        return false;
+        return true;
     }
 
     private void addOrChangeText(String text, MailER_AutofitTextRel autofitTextRel) {
+        com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, autofitTextRel != null ? "text_updated" : "text_added", template_id);
         notifyUndoRedo("text", "nothing", -1);
         MailER_TextInfo textInfo = new MailER_TextInfo();
         textInfo.setPOS_X((float) ((txt_stkr_rel.getWidth() / 2) - MailER_SizeUtils.dpToPx(this, 100)));
@@ -1511,7 +1763,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     @Override
     public void onRequestPermissionsResult(int permsRequestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        if (grantResults.length > 0 && grantResults[0] == 0) {
             if (permission_type.equals("template")) {
                 new saveTemplateAsync(false).execute();
                 return;
@@ -1547,6 +1799,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             addSticker(selectedImage, "user");
         }
         if (resultCode == RESULT_OK && requestCode == INTENT_FOR_BG && data != null) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackEditorToolUsed(this, "background_selected", template_id);
             String path = data.getStringExtra("bg_image");
             boolean local = data.getBooleanExtra("local", true);
 
@@ -1571,6 +1824,13 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 bitmap = MailER_BitmapUtils.bitmapRatio("", bitmap, screenWidth, screenHeight);
                 background_img.setImageBitmap(bitmap);
                 this.bg_bitmap = bitmap;
+                if (txt_stkr_rel != null) {
+                    txt_stkr_rel.bringToFront();
+                }
+                if (main_rel != null) {
+                    main_rel.invalidate();
+                }
+                new createUndoRedoAsync(false, false, "nothing", "both").execute();
             } catch (IOException e) {
                 Toast.makeText(this, "Something went wrong!!", Toast.LENGTH_SHORT).show();
                 e.printStackTrace();
@@ -1617,11 +1877,21 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     private void leaveDialog() {
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
         @SuppressLint("ResourceType")
         Dialog dialog = new Dialog(this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
         dialog.requestWindowFeature(1);
         dialog.setContentView(R.layout.spawner_leave_dialog);
         dialog.setCancelable(true);
+
+        if (dialog.getWindow() != null) {
+            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
+            dialog.getWindow().setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setGravity(android.view.Gravity.CENTER);
+            dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
+        }
 
         RelativeLayout ad_layout_container = dialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = dialog.findViewById(R.id.native_banner_ad_containers);
@@ -1637,6 +1907,21 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         try {
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
             if (rc != null) {
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc, this);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("editor")) {
+                        org.json.JSONObject edObj = root.optJSONObject("editor");
+                        if (edObj != null && edObj.has("exit_dialog_native")) {
+                            org.json.JSONObject exObj = edObj.optJSONObject("exit_dialog_native");
+                            if (exObj != null) {
+                                isNativeEnabled = exObj.optBoolean("enabled", isNativeEnabled);
+                                String adId = exObj.optString("ad_id", "");
+                                if (!adId.trim().isEmpty()) customAdId = adId.trim();
+                            }
+                        }
+                    }
+                }
                 if (rc.getValue("editor_exit_dialog_native_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                     isNativeEnabled = rc.getBoolean("editor_exit_dialog_native_enabled");
                 }
@@ -1657,6 +1942,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container, customAdId, new MailER_NativeAdUtil.OnAdLoadListener() {
                 @Override
                 public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
                     if (shimmer_view_container != null) {
                         shimmer_view_container.stopShimmer();
                         shimmer_view_container.setVisibility(View.GONE);
@@ -1665,6 +1952,22 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
                 @Override
                 public void onAdFailed() {
+                    boolean showShimmer = MailER_PreferenceClass.isDialogShimmerOnFail(MailER_PosterEditActivity.this);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
+                    }
                 }
             });
         } else {
@@ -1675,12 +1978,16 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
         TextView btn_yes = dialog.findViewById(R.id.btn_yes);
         btn_yes.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackGenericEvent(this, "editor_discard_changes", null);
             dialog.dismiss();
             finish();
         });
 
         TextView btn_no = dialog.findViewById(R.id.btn_no);
-        btn_no.setOnClickListener(v -> dialog.dismiss());
+        btn_no.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackGenericEvent(this, "editor_discard_cancelled", null);
+            dialog.dismiss();
+        });
 
         if (dialog.getWindow() != null) {
             int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
@@ -1829,8 +2136,20 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     private void saveDialog() {
+        View currentFocus = getCurrentFocus();
+        if (currentFocus != null) {
+            currentFocus.clearFocus();
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(android.content.Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(currentFocus.getWindowToken(), 0);
+            }
+        }
+
+        if (activeEditorDialog != null && activeEditorDialog.isShowing()) return;
         @SuppressLint("ResourceType")
         Dialog dialog = new Dialog(this, 16974126);
+        activeEditorDialog = dialog;
+        dialog.setOnDismissListener(d -> { if (activeEditorDialog == d) activeEditorDialog = null; });
         dialog.requestWindowFeature(1);
         dialog.setCancelable(false);
         dialog.setContentView(R.layout.spawner_save_dialog);
@@ -1840,15 +2159,77 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         if (dialog.getWindow() != null) {
             int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
             dialog.getWindow().setLayout(width, WindowManager.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setGravity(android.view.Gravity.CENTER);
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
         dialog.show();
+        com.festival.flyer.postermaker.utils.MailER_ConfettiView.show(this);
 
+        RelativeLayout ad_layout_container = dialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = dialog.findViewById(R.id.native_banner_ad_containers);
         ShimmerFrameLayout shimmer_view_container = dialog.findViewById(R.id.shimmer_view_container);
-        if (new MailER_PreferenceClass(this).getAdsStatus("ExitDialog_NativeAD") == 1) {
-            MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container);
+
+        if (prefManager == null) {
+            prefManager = new MailER_PreferenceClass(this);
+        }
+
+        boolean isNativeEnabled = prefManager.getBoolean("editor_exit_dialog_native_enabled", prefManager.getAdsStatus("ExitDialog_NativeAD") == 1);
+        String customAdId = prefManager.getAdsId("editor_exit_dialog_native_id");
+
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                if (rc.getValue("editor_exit_dialog_native_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    isNativeEnabled = rc.getBoolean("editor_exit_dialog_native_enabled");
+                }
+                if (rc.getValue("editor_exit_dialog_native_id").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    String remoteId = rc.getString("editor_exit_dialog_native_id");
+                    if (!remoteId.trim().isEmpty()) customAdId = remoteId.trim();
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (isNativeEnabled && MailER_NetworkUtils.isNetworkAvailable(this)) {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+            if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+            if (shimmer_view_container != null) {
+                shimmer_view_container.setVisibility(View.VISIBLE);
+                shimmer_view_container.startShimmer();
+            }
+            MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container, customAdId, new MailER_NativeAdUtil.OnAdLoadListener() {
+                @Override
+                public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                    if (shimmer_view_container != null) {
+                        shimmer_view_container.stopShimmer();
+                        shimmer_view_container.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
+                public void onAdFailed() {
+                    boolean showShimmer = MailER_PreferenceClass.isDialogShimmerOnFail(MailER_PosterEditActivity.this);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(View.GONE);
+                        }
+                    }
+                }
+            });
         } else {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(View.GONE);
             if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
             if (shimmer_view_container != null) shimmer_view_container.setVisibility(android.view.View.GONE);
         }
@@ -1867,10 +2248,14 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private void startIntent() {
 //        Constant.imgPath = savePath;
 //        Constant.bitmap = BitmapFactory.decodeFile(savePath);
+        MailER_AnalyticsManager.getInstance().trackPosterEditCompleted(this, template_id, !premiumPoster);
+        MailER_AnalyticsManager.getInstance().trackPosterDownloaded(this, template_id, true);
+
         Intent intent = new Intent(this, MailER_ShareActivity.class);
         intent.putExtra("imagePath", savePath);
         intent.putExtra("imagePathWithWaterMark", savePathWithWaterMark);
         intent.putExtra("premiumPoster", premiumPoster);
+        intent.putExtra("template_id", template_id);
         startActivity(intent);
     }
 
@@ -1887,145 +2272,18 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         }
     }
 
-    private android.os.Handler editAdTimerHandler;
-    private Runnable editAdTimerRunnable;
-    private Dialog editorRewardDialog;
+    private com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager editorRewardTimerManager;
 
     private void startEditAdTimer() {
-        if (prefManager == null) {
-            prefManager = new MailER_PreferenceClass(this);
+        if (editorRewardTimerManager == null) {
+            editorRewardTimerManager = new com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager(this);
         }
-
-        // Check Remote Config directly, fallback to PreferenceClass
-        boolean isTimerEnabled = prefManager.getBoolean("editor_reward_timer_enabled", true);
-        try {
-            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-            if (rc != null && rc.getValue("editor_reward_timer_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
-                isTimerEnabled = rc.getBoolean("editor_reward_timer_enabled");
-            }
-        } catch (Exception ignored) {}
-
-        // If Remote Config says FALSE, user continues editing freely without any popup or timer
-        if (!isTimerEnabled) {
-            Log.d("AdTracker", "Edit screen reward timer is DISABLED in Remote Config. Free editing allowed.");
-            stopEditAdTimer();
-            if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-                editorRewardDialog.dismiss();
-            }
-            return;
-        }
-
-        int timerSeconds = prefManager.getInt("editor_reward_timer_seconds", 60);
-        try {
-            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-            if (rc != null && rc.getValue("editor_reward_timer_seconds").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
-                timerSeconds = (int) rc.getLong("editor_reward_timer_seconds");
-            }
-        } catch (Exception ignored) {}
-
-        if (timerSeconds <= 0) {
-            return;
-        }
-
-        stopEditAdTimer();
-
-        if (editAdTimerHandler == null) {
-            editAdTimerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        }
-
-        final int currentTimerSeconds = timerSeconds;
-        editAdTimerRunnable = () -> {
-            if (!isFinishing() && !isDestroyed()) {
-                Log.d("AdTracker", "Edit screen " + currentTimerSeconds + "s timer elapsed! Showing Reward Ad Prompt Dialog...");
-                showEditorRewardTimerDialog();
-            }
-        };
-
-        Log.d("AdTracker", "Edit screen reward timer started: " + timerSeconds + " seconds.");
-        editAdTimerHandler.postDelayed(editAdTimerRunnable, timerSeconds * 1000L);
+        editorRewardTimerManager.startTimer();
     }
 
     private void stopEditAdTimer() {
-        if (editAdTimerHandler != null && editAdTimerRunnable != null) {
-            editAdTimerHandler.removeCallbacks(editAdTimerRunnable);
-            editAdTimerRunnable = null;
-        }
-    }
-
-    private void showEditorRewardTimerDialog() {
-        if (isFinishing() || isDestroyed()) return;
-
-        if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-            return;
-        }
-
-        editorRewardDialog = new Dialog(MailER_PosterEditActivity.this, 16974126);
-        editorRewardDialog.requestWindowFeature(1);
-        editorRewardDialog.setContentView(R.layout.spawner_dialog_editor_timer_reward);
-        editorRewardDialog.setCancelable(false);
-        editorRewardDialog.setCanceledOnTouchOutside(false);
-
-        if (editorRewardDialog.getWindow() != null) {
-            int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
-            editorRewardDialog.getWindow().setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
-            editorRewardDialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-        }
-
-        TextView btnCancel = editorRewardDialog.findViewById(R.id.btn_dialog_cancel);
-        TextView btnWatchAd = editorRewardDialog.findViewById(R.id.btn_dialog_watch);
-        // Cancel / Exit: User refuses to watch ad -> NOT allowed to edit -> Exit editor
-        btnCancel.setOnClickListener(v -> {
-            if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-                editorRewardDialog.dismiss();
-            }
-            finish();
-        });
-
-        // Hardware Back button also acts as Cancel -> Exit editor
-        editorRewardDialog.setOnKeyListener((dialogInterface, keyCode, event) -> {
-            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.getAction() == android.view.KeyEvent.ACTION_UP) {
-                if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-                    editorRewardDialog.dismiss();
-                }
-                finish();
-                return true;
-            }
-            return false;
-        });
-
-        // Watch Ad: Show Rewarded Ad
-        btnWatchAd.setOnClickListener(v -> {
-            btnWatchAd.setEnabled(false);
-            MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
-                @Override
-                public void onRewardEarned() {
-                    btnWatchAd.setEnabled(true);
-                    if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-                        editorRewardDialog.dismiss();
-                    }
-                    Toast.makeText(MailER_PosterEditActivity.this, "Editing Unlocked!", Toast.LENGTH_SHORT).show();
-                    // Restart timer so user can continue editing for the next interval
-                    startEditAdTimer();
-                }
-
-                @Override
-                public void onRewardSkipped() {
-                    btnWatchAd.setEnabled(true);
-                    // Reward not earned -> User cannot continue editing
-                    Toast.makeText(MailER_PosterEditActivity.this, "You must watch the full ad to continue editing!", Toast.LENGTH_LONG).show();
-                    if (editorRewardDialog != null && !editorRewardDialog.isShowing() && !isFinishing() && !isDestroyed()) {
-                        try {
-                            editorRewardDialog.show();
-                        } catch (Exception ignored) {}
-                    }
-                }
-            });
-        });
-
-        try {
-            editorRewardDialog.show();
-        } catch (Exception e) {
-            Log.e("AdTracker", "Error showing editor reward dialog: " + e.getMessage());
+        if (editorRewardTimerManager != null) {
+            editorRewardTimerManager.stopTimer();
         }
     }
 
@@ -2037,23 +2295,29 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         }
 
         super.onResume();
-        if (editorRewardDialog == null || !editorRewardDialog.isShowing()) {
-            startEditAdTimer();
+        if (editorRewardTimerManager == null) {
+            editorRewardTimerManager = new com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager(this);
         }
+        editorRewardTimerManager.resumeTimer();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        stopEditAdTimer();
+        if (editorRewardTimerManager != null) {
+            editorRewardTimerManager.pauseTimer();
+        }
     }
 
     @Override
     public void onDestroy() {
         super.onDestroy();
-        stopEditAdTimer();
-        if (editorRewardDialog != null && editorRewardDialog.isShowing()) {
-            editorRewardDialog.dismiss();
+        if (isFinishing()) {
+            resetActionCount = 0;
+            undoRedoActionCount = 0;
+        }
+        if (editorRewardTimerManager != null) {
+            editorRewardTimerManager.destroy();
         }
     }
 
@@ -2441,96 +2705,12 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         }
     }
 
-/*    @SuppressLint("StaticFieldLeak")
-    private class saveTemplateAsync extends AsyncTask<String, String, String> {
-
-        Bitmap thumbBit;
-        boolean save;
-
-        public saveTemplateAsync(boolean save) {
-            this.save = save;
-        }
-
-        @Override
-        protected void onPreExecute() {
-            super.onPreExecute();
-            mMaterialDialog = MaterialDialogUtils.getInstance().createAnimationDialog(PosterEditActivity.this);
-            Objects.requireNonNull(mMaterialDialog.getWindow()).setBackgroundDrawableResource(android.R.color.transparent);
-            mMaterialDialog.setCancelable(false);
-            mMaterialDialog.show();
-        }
-
-        @Override
-        protected String doInBackground(String... strings) {
-
-            if (save) {
-                if (rl_watermark.getVisibility() == View.GONE) {
-                    savePath = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, main_rel));//18042023
-                    premiumPoster = true;
-                } else {
-                    savePath = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, center_rel));//18042023
-                    premiumPoster = false;
-                }
-                savePathWithWaterMark = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, main_rel));//Add for next screen watermark show hide
-                savePath = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, center_rel));//Add for next screen watermark show hide
-
-            }
-
-            if (template_id != 0) {
-                DatabaseHandler dh = DatabaseHandler.getDbHandler(PosterEditActivity.this);
-                dh.deleteTemplateInfo(template_id);
-                File folder = FileUtils.getSaveFileLocation(PosterEditActivity.this, "MyDesigns/" + path);
-                File folder2 = FileUtils.getSaveFileLocation(PosterEditActivity.this, "category1/" + path);
-                if (folder.exists()) {
-                    FileUtils.deleteRecursive(folder);
-                }
-                if (folder2.exists()) {
-                    FileUtils.deleteRecursive(folder2);
-                }
-            }
-
-            center_rel.setDrawingCacheEnabled(true);
-            thumbBit = Bitmap.createBitmap(center_rel.getDrawingCache());
-            center_rel.setDrawingCacheEnabled(false);
-            DatabaseHandler dh = null;
-
-            String thumbPath = BitmapUtils.saveBitmapObject(PosterEditActivity.this, path, BitmapUtils.resizeBitmap(thumbBit, ((int) PosterEditActivity.this.screenWidth) / 2, ((int) PosterEditActivity.this.screenHeight) / 2));
-            String bg_image = BitmapUtils.saveBitmapObject1(PosterEditActivity.this, path, bg_bitmap);
-
-            TemplateInfo ti = new TemplateInfo();
-            ti.setTHUMB_URI(thumbPath);
-            ti.setFRAME_NAME(bg_image);
-            ti.setTYPE("USER");
-            ti.setTEMP_PATH(path);
-            ti.setOVERLAY_NAME(effect_name);
-            ti.setOVERLAY_OPACITY(effectController.effect_alpha_seekbar.getProgress());
-            ti.setRATIO(main_rel.getWidth() + ":" + main_rel.getHeight());
-            dh = DatabaseHandler.getDbHandler(PosterEditActivity.this);
-            PosterEditActivity.this.saveComponent(dh.insertTemplateRow(ti), dh, path);
-            return savePath;
-        }
-
-        @Override
-        protected void onPostExecute(String path) {
-            super.onPostExecute(path);
-            if (mMaterialDialog != null && mMaterialDialog.isShowing())
-                mMaterialDialog.dismiss();
-
-            if (save) {
-                if (path != null) {
-                    MyApplication.showInterstitialAd(PosterEditActivity.this, PosterEditActivity.this::startIntent);
-                } else {
-                    Toast.makeText(PosterEditActivity.this, "Something went wrong!!!", Toast.LENGTH_SHORT).show();
-                }
-                return;
-            }
-            saveDialog();
-        }
-    }*/
     @SuppressLint("StaticFieldLeak")
     private class saveTemplateAsync extends AsyncTask<String, String, String> {
 
-        Bitmap thumbBit;
+        Bitmap capturedPosterBitmap = null;
+        Bitmap capturedThumbBitmap = null;
+        boolean isWatermarkGone = false;
         boolean save;
 
         public saveTemplateAsync(boolean save) {
@@ -2540,6 +2720,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         @Override
         protected void onPreExecute() {
             super.onPreExecute();
+            isWatermarkGone = (rl_watermark == null || rl_watermark.getVisibility() == View.GONE);
+            try {
+                // Pre-capture view bitmaps safely on Main UI thread before launching background thread
+                capturedPosterBitmap = MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, isWatermarkGone ? main_rel : center_rel);
+                capturedThumbBitmap = MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, center_rel);
+            } catch (Exception e) {
+                android.util.Log.e("saveTemplateAsync", "Error capturing view bitmaps: " + e.getMessage());
+            }
+
             mMaterialDialog = MailER_MaterialDialogUtils.getInstance().createAnimationDialog(MailER_PosterEditActivity.this);
             Objects.requireNonNull(mMaterialDialog.getWindow()).setBackgroundDrawableResource(android.R.color.transparent);
             mMaterialDialog.setCancelable(false);
@@ -2548,67 +2737,79 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
         @Override
         protected String doInBackground(String... strings) {
-
-            if (save) {
-                if (rl_watermark.getVisibility() == View.GONE) {
-                    savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, main_rel));//18042023
-                    premiumPoster = true;
-                } else {
-                    savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, center_rel));//18042023
-                    premiumPoster = false;
-                    MailER_BitmapUtils.savePremiumPath(MailER_PosterEditActivity.this, MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, main_rel));
+            try {
+                // 1. Save full poster image to disk & MediaStore so it ALWAYS appears in My Creations & Gallery
+                if (savePath == null) {
+                    if (capturedPosterBitmap != null) {
+                        savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, capturedPosterBitmap);
+                        premiumPoster = isWatermarkGone;
+                    } else if (capturedThumbBitmap != null) {
+                        savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, capturedThumbBitmap);
+                        premiumPoster = isWatermarkGone;
+                    }
                 }
-//                savePathWithWaterMark = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, main_rel));//Add for next screen watermark show hide
-//                savePath = BitmapUtils.saveBitmap(PosterEditActivity.this, BitmapUtils.viewToBitmap(PosterEditActivity.this, center_rel));//Add for next screen watermark show hide
 
+                // 2. Clean previous template info if editing an existing project
+                if (template_id != 0) {
+                    try {
+                        MailER_DatabaseHandler dhOld = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
+                        dhOld.deleteTemplateInfo(template_id);
+                        File folder = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "MyDesigns/" + path);
+                        File folder2 = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "category1/" + path);
+                        if (folder.exists()) MailER_FileUtils.deleteRecursive(folder);
+                        if (folder2.exists()) MailER_FileUtils.deleteRecursive(folder2);
+                    } catch (Exception ignored) {}
+                }
+
+                // 3. Save thumbnail and project components to SQLite for re-editing
+                try {
+                    String thumbPath = "";
+                    if (capturedThumbBitmap != null) {
+                        Bitmap resized = MailER_BitmapUtils.resizeBitmap(capturedThumbBitmap, ((int) MailER_PosterEditActivity.this.screenWidth) / 2, ((int) MailER_PosterEditActivity.this.screenHeight) / 2);
+                        thumbPath = MailER_BitmapUtils.saveBitmapObject(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, resized);
+                    }
+
+                    String bg_image = "";
+                    if (bg_bitmap != null && !bg_bitmap.isRecycled()) {
+                        bg_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, bg_bitmap);
+                    } else if (capturedThumbBitmap != null && !capturedThumbBitmap.isRecycled()) {
+                        bg_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, capturedThumbBitmap);
+                    }
+
+                    MailER_TemplateInfo ti = new MailER_TemplateInfo();
+                    ti.setTHUMB_URI(thumbPath);
+                    ti.setFRAME_NAME(bg_image);
+                    ti.setTYPE("USER");
+                    ti.setTEMP_PATH(path);
+                    ti.setOVERLAY_NAME(effect_name);
+                    ti.setOVERLAY_OPACITY(effectController != null && effectController.effect_alpha_seekbar != null ? effectController.effect_alpha_seekbar.getProgress() : 100);
+                    ti.setRATIO(main_rel != null ? (main_rel.getWidth() + ":" + main_rel.getHeight()) : "1:1");
+                    MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
+                    MailER_PosterEditActivity.this.saveComponent(dh.insertTemplateRow(ti), dh, path);
+                } catch (Exception e) {
+                    android.util.Log.e("saveTemplateAsync", "Error saving project data to DB: " + e.getMessage());
+                }
+
+                return savePath;
+            } catch (Exception e) {
+                android.util.Log.e("saveTemplateAsync", "Fatal error in doInBackground: " + e.getMessage());
+                return savePath;
             }
-
-            if (template_id != 0) {
-                MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
-                dh.deleteTemplateInfo(template_id);
-                File folder = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "MyDesigns/" + path);
-                File folder2 = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "category1/" + path);
-                if (folder.exists()) {
-                    MailER_FileUtils.deleteRecursive(folder);
-                }
-                if (folder2.exists()) {
-                    MailER_FileUtils.deleteRecursive(folder2);
-                }
-            }
-
-            center_rel.setDrawingCacheEnabled(true);
-            thumbBit = Bitmap.createBitmap(center_rel.getDrawingCache());
-            center_rel.setDrawingCacheEnabled(false);
-            MailER_DatabaseHandler dh = null;
-
-            String thumbPath = MailER_BitmapUtils.saveBitmapObject(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, MailER_BitmapUtils.resizeBitmap(thumbBit, ((int) MailER_PosterEditActivity.this.screenWidth) / 2, ((int) MailER_PosterEditActivity.this.screenHeight) / 2));
-            String bg_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, bg_bitmap);
-
-            MailER_TemplateInfo ti = new MailER_TemplateInfo();
-            ti.setTHUMB_URI(thumbPath);
-            ti.setFRAME_NAME(bg_image);
-            ti.setTYPE("USER");
-            ti.setTEMP_PATH(path);
-            ti.setOVERLAY_NAME(effect_name);
-            ti.setOVERLAY_OPACITY(effectController.effect_alpha_seekbar.getProgress());
-            ti.setRATIO(main_rel.getWidth() + ":" + main_rel.getHeight());
-            dh = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
-            MailER_PosterEditActivity.this.saveComponent(dh.insertTemplateRow(ti), dh, path);
-            return savePath;
         }
 
         @Override
         protected void onPostExecute(String path) {
             super.onPostExecute(path);
-            if (mMaterialDialog != null && mMaterialDialog.isShowing())
+            if (mMaterialDialog != null && mMaterialDialog.isShowing()) {
                 mMaterialDialog.dismiss();
+            }
 
             if (save) {
-                if (path != null) {
+                if (path != null && !path.isEmpty()) {
                     isPosterSaved = true;
                     startIntent();
                 } else {
-                    Toast.makeText(MailER_PosterEditActivity.this, "Something went wrong!!!", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(MailER_PosterEditActivity.this, "Something went wrong saving the poster!", Toast.LENGTH_SHORT).show();
                 }
                 return;
             }

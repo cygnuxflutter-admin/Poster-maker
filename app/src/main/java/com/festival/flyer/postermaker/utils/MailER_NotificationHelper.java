@@ -129,4 +129,58 @@ public class MailER_NotificationHelper {
         }
         return uniqueList;
     }
+
+    /**
+     * Send telemetry event (DISPLAYED or OPENED) to backend API asynchronously.
+     */
+    public static void trackNotificationEvent(Context context, String campaignId, String eventType) {
+        if (context == null || campaignId == null || campaignId.trim().isEmpty() || eventType == null) {
+            return;
+        }
+
+        new Thread(() -> {
+            java.net.HttpURLConnection conn = null;
+            try {
+                String deviceId = android.provider.Settings.Secure.getString(
+                        context.getContentResolver(),
+                        android.provider.Settings.Secure.ANDROID_ID
+                );
+                if (deviceId == null || deviceId.isEmpty()) {
+                    deviceId = "android_" + System.currentTimeMillis();
+                }
+
+                java.net.URL url = new java.net.URL("https://cygnux.in/postermaker/API/V1/DeviceToken/track_notification");
+                conn = (java.net.HttpURLConnection) url.openConnection();
+                conn.setRequestMethod("POST");
+                conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                conn.setConnectTimeout(5000);
+                conn.setReadTimeout(5000);
+                conn.setDoOutput(true);
+
+                String postData = "campaign_id=" +
+                        java.net.URLEncoder.encode(campaignId.trim(), "UTF-8")
+                        + "&device_id=" + java.net.URLEncoder.encode(deviceId.trim(), "UTF-8")
+                        + "&event_type=" +
+                        java.net.URLEncoder.encode(eventType.trim().toUpperCase(), "UTF-8");
+
+                try (java.io.OutputStream os = conn.getOutputStream()) {
+                    byte[] input = postData.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    os.write(input, 0, input.length);
+                }
+
+                int code = conn.getResponseCode();
+                android.util.Log.d("FCM_TELEMETRY", "Event: " + eventType + " for campaign " +
+                        campaignId + " tracked with HTTP code: " + code);
+            } catch (Exception e) {
+                android.util.Log.e("FCM_TELEMETRY", "Failed to track " + eventType + " event: "
+                        + e.getMessage());
+            } finally {
+                if (conn != null) {
+                    try {
+                        conn.disconnect();
+                    } catch (Exception ignored) {}
+                }
+            }
+        }).start();
+    }
 }

@@ -39,6 +39,66 @@
                 android:indeterminateTint="@color/accent_purple"
                 android:visibility="visible" />
 
+            <!-- Frosted Glass Overlay with Animated Golden Lock for Premium Backgrounds -->
+            <RelativeLayout
+                android:id="@+id/layout_frosted_lock"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/spawner_bg_frosted_glass_overlay"
+                android:gravity="center"
+                android:clickable="true"
+                android:focusable="true"
+                android:elevation="4dp"
+                android:visibility="gone">
+
+                <!-- Center Glassmorphism Circle with Animated Golden Lock -->
+                <FrameLayout
+                    android:id="@+id/fl_lock_container"
+                    android:layout_width="@dimen/_52sdp"
+                    android:layout_height="@dimen/_52sdp"
+                    android:layout_centerInParent="true"
+                    android:background="@drawable/spawner_bg_glass_lock_circle"
+                    android:elevation="@dimen/_4sdp">
+
+                    <!-- Lock Shackle (Animated Layer - Opens and Closes) -->
+                    <ImageView
+                        android:id="@+id/iv_lock_shackle"
+                        android:layout_width="@dimen/_34sdp"
+                        android:layout_height="@dimen/_34sdp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/spawner_ic_gold_lock_shackle"
+                        android:contentDescription="Lock Shackle" />
+
+                    <!-- Lock Body (Covers base of shackle) -->
+                    <ImageView
+                        android:id="@+id/iv_lock_body"
+                        android:layout_width="@dimen/_34sdp"
+                        android:layout_height="@dimen/_34sdp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/spawner_ic_gold_lock_body"
+                        android:contentDescription="Lock Body" />
+                </FrameLayout>
+
+                <!-- Helpful Hint Badge -->
+                <TextView
+                    android:id="@+id/tv_unlock_hint"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_below="@id/fl_lock_container"
+                    android:layout_centerHorizontal="true"
+                    android:layout_marginTop="@dimen/_12sdp"
+                    android:background="@drawable/spawner_bg_badge_gold_pro"
+                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                    android:gravity="center"
+                    android:paddingHorizontal="@dimen/_14sdp"
+                    android:paddingVertical="@dimen/_6sdp"
+                    android:text="Tap to Watch Ad &amp; Unlock"
+                    android:textColor="#FFFFFF"
+                    android:textSize="@dimen/_10ssp"
+                    android:textStyle="bold" />
+
+            </RelativeLayout>
+
             <!-- PRO / AD Badge on Top-Left -->
             <TextView
                 android:id="@+id/iv_lock"
@@ -48,8 +108,7 @@
                 android:layout_alignParentTop="true"
                 android:layout_marginStart="@dimen/_10sdp"
                 android:layout_marginTop="@dimen/_10sdp"
-                android:background="@drawable/spawner_tab_pill_background"
-                android:backgroundTint="#FF8C00"
+                android:background="@drawable/spawner_bg_pro_category_shape"
                 android:drawableStart="@drawable/spawner_ic_crown"
                 android:drawablePadding="@dimen/_4sdp"
                 android:drawableTint="@color/white"
@@ -58,7 +117,7 @@
                 android:gravity="center"
                 android:paddingHorizontal="@dimen/_8sdp"
                 android:paddingVertical="@dimen/_4sdp"
-                android:text="PRO"
+                android:text="AD"
                 android:textColor="#FFFFFF"
                 android:textSize="@dimen/_9ssp"
                 android:textStyle="bold"

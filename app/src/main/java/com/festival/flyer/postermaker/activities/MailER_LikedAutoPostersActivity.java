@@ -42,7 +42,7 @@ public class MailER_LikedAutoPostersActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        findViewById(R.id.ic_back).setOnClickListener(v -> onBackPressed());
+        findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         rvLiked = findViewById(R.id.rv_liked);
         tvNoData = findViewById(R.id.tv_no_data);

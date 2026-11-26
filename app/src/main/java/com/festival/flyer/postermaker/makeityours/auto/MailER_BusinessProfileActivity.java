@@ -23,6 +23,7 @@ import com.android.volley.toolbox.StringRequest;
 import com.android.volley.toolbox.Volley;
 import com.bumptech.glide.Glide;
 import com.festival.flyer.postermaker.R;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 
 import org.json.JSONObject;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
@@ -379,6 +380,9 @@ public class MailER_BusinessProfileActivity extends AppCompatActivity {
                     try {
                         String resStr = new String(response.data, "UTF-8");
                         JSONObject res = new JSONObject(resStr);
+                        boolean hasLogo = (selectedLogoUri != null && !selectedLogoUri.isEmpty());
+                        boolean hasPhone = (bPhone != null && !bPhone.isEmpty());
+                        MailER_AnalyticsManager.getInstance().trackBusinessProfileSaved(this, hasLogo, hasPhone, true);
                         Toast.makeText(this, res.optString("message", "Profile Saved Successfully!"), Toast.LENGTH_SHORT).show();
 
                         SharedPreferences prefs = getSharedPreferences("BusinessProfile", Context.MODE_PRIVATE);

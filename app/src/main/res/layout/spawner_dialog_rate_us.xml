@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/spawner_bg_rate_dialog"
+    android:padding="24dp"
+    android:gravity="center_horizontal">
+
+    <!-- Top Header Icon -->
+    <ImageView
+        android:id="@+id/iv_rate_badge"
+        android:layout_width="56dp"
+        android:layout_height="56dp"
+        android:src="@drawable/spawner_ic_rate_heart"
+        android:contentDescription="Rating Badge"
+        android:layout_marginBottom="14dp" />
+
+    <!-- Title -->
+    <TextView
+        android:id="@+id/tv_rate_title"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Enjoying Poster Maker?"
+        android:textColor="#1A1C1E"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:textAlignment="center" />
+
+    <!-- Description -->
+    <TextView
+        android:id="@+id/tv_rate_subtitle"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:text="How was your experience with Poster Maker?"
+        android:textColor="#74777F"
+        android:textSize="14sp"
+        android:textAlignment="center"
+        android:lineSpacingExtra="3dp" />
+
+    <!-- 5 Interactive Stars -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginTop="16dp"
+        android:layout_marginBottom="6dp">
+
+        <ImageView
+            android:id="@+id/iv_star_1"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="4dp"
+            android:src="@drawable/spawner_ic_star_filled"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="1 Star" />
+
+        <ImageView
+            android:id="@+id/iv_star_2"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="4dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/spawner_ic_star_filled"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="2 Stars" />
+
+        <ImageView
+            android:id="@+id/iv_star_3"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="4dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/spawner_ic_star_filled"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="3 Stars" />
+
+        <ImageView
+            android:id="@+id/iv_star_4"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="4dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/spawner_ic_star_filled"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="4 Stars" />
+
+        <ImageView
+            android:id="@+id/iv_star_5"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:padding="4dp"
+            android:layout_marginStart="4dp"
+            android:src="@drawable/spawner_ic_star_filled"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="5 Stars" />
+
+    </LinearLayout>
+
+    <!-- Star Feedback Label -->
+    <TextView
+        android:id="@+id/tv_star_feedback_label"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Loved It! 5 Stars! ⭐⭐⭐⭐⭐"
+        android:textColor="#7B2FF7"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="16dp" />
+
+    <!-- Optional Feedback input (Shown dynamically when 1, 2, or 3 stars selected) -->
+    <LinearLayout
+        android:id="@+id/layout_feedback_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone"
+        android:layout_marginBottom="16dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Help us improve! What can we do better?"
+            android:textColor="#424242"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:layout_marginBottom="6dp" />
+
+        <EditText
+            android:id="@+id/et_feedback_input"
+            android:layout_width="match_parent"
+            android:layout_height="80dp"
+            android:background="@drawable/spawner_bg_rate_input"
+            android:padding="10dp"
+            android:hint="Type your suggestions here (optional)..."
+            android:textColorHint="#9E9E9E"
+            android:textColor="#212121"
+            android:textSize="13sp"
+            android:gravity="top|start"
+            android:inputType="textMultiLine" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Your feedback is sent directly to our support team."
+            android:textColor="#888888"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+    <!-- Submit / Action Button -->
+    <TextView
+        android:id="@+id/btn_rate_submit"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Rate on Google Play ⭐"
+        android:textColor="#FFFFFF"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:background="@drawable/spawner_bg_btn_rate_primary"
+        android:clickable="true"
+        android:focusable="true" />
+
+    <!-- Not Now Button -->
+    <TextView
+        android:id="@+id/btn_rate_not_now"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:text="Not Now"
+        android:textColor="#8E918F"
+        android:textSize="14sp"
+        android:background="?attr/selectableItemBackgroundBorderless"
+        android:padding="8dp"
+        android:clickable="true"
+        android:focusable="true" />
+
+</LinearLayout>

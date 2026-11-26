@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="@color/white">
+    android:background="#F8F9FD">
 
     <!-- Header Section -->
     <RelativeLayout
@@ -64,43 +64,55 @@
             android:src="@drawable/spawner_ic_search"
             app:tint="#21005D" />
 
-        <!-- Search Bar View (Hidden by default) -->
+        <!-- Search Bar View (Hidden by default, Home Screen Search Bar Shape) -->
         <LinearLayout
             android:id="@+id/ll_search_view"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
+            android:layout_height="@dimen/_38sdp"
             android:layout_toEndOf="@id/ic_back"
             android:layout_centerVertical="true"
-            android:layout_marginStart="@dimen/_12sdp"
+            android:layout_marginStart="@dimen/_10sdp"
+            android:background="@drawable/spawner_bg_search"
+            android:elevation="@dimen/_2sdp"
+            android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:visibility="gone"
-            android:gravity="center_vertical">
-            
+            android:paddingHorizontal="@dimen/_10sdp"
+            android:visibility="gone">
+
+            <!-- Search Icon (matching Home screen search bar) -->
+            <ImageView
+                android:layout_width="@dimen/_16sdp"
+                android:layout_height="@dimen/_16sdp"
+                android:src="@drawable/spawner_ic_search"
+                app:tint="#7B2FF7"
+                android:contentDescription="Search Icon" />
+
             <EditText
                 android:id="@+id/et_search"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
+                android:layout_height="match_parent"
                 android:layout_weight="1"
-                android:background="@drawable/spawner_bg_search"
+                android:layout_marginStart="@dimen/_8sdp"
+                android:layout_marginEnd="@dimen/_4sdp"
+                android:background="@null"
                 android:hint="Search categories..."
-                android:textColorHint="@color/text_secondary"
-                android:textColor="@color/text_primary"
-                android:padding="@dimen/_8sdp"
-                android:paddingStart="@dimen/_12sdp"
+                android:textColorHint="#9E9E9E"
+                android:textColor="#21005D"
                 android:fontFamily="@font/spawner_visbyroundcf_medium"
                 android:textSize="@dimen/_11ssp"
                 android:maxLines="1"
                 android:singleLine="true"
                 android:imeOptions="actionSearch" />
-                
+
             <ImageView
                 android:id="@+id/ic_close_search"
-                android:layout_width="@dimen/_24sdp"
-                android:layout_height="@dimen/_24sdp"
-                android:layout_marginStart="@dimen/_8sdp"
-                android:padding="@dimen/_4sdp"
+                android:layout_width="@dimen/_22sdp"
+                android:layout_height="@dimen/_22sdp"
+                android:padding="@dimen/_3sdp"
                 android:src="@drawable/spawner_ic_close"
-                app:tint="#888888" />
+                app:tint="#7B2FF7"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Close Search" />
         </LinearLayout>
     </RelativeLayout>
 

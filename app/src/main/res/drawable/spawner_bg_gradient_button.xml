@@ -4,5 +4,5 @@
         android:startColor="@color/hero_start"
         android:endColor="@color/hero_end"
         android:angle="0" />
-    <corners android:radius="30dp" />
+    <corners android:radius="@dimen/_8sdp" />
 </shape>

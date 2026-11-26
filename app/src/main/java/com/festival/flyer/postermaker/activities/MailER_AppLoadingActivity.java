@@ -8,6 +8,8 @@ import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.View;
@@ -40,6 +42,10 @@ import java.util.List;
 public class MailER_AppLoadingActivity extends AppCompatActivity {
 
     private static final String TAG = "AppLoadingActivity";
+
+    private boolean isNativeAdDone = false;
+    private boolean isProgressFinished = false;
+    private final Handler homeNavHandler = new Handler(Looper.getMainLooper());
 
     // Top Canvas & Magic Pencil Animation views
     private FrameLayout stagePencilCanvas;
@@ -85,6 +91,9 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getWindow() != null) {
+            getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.parseColor("#FAFAFC")));
+        }
         setContentView(R.layout.spawner_activity_app_loading);
 
         preferenceClass = new MailER_PreferenceClass(this);
@@ -283,16 +292,35 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
                 nativeShimmerContainer.startShimmer();
             }
 
+            MailER_NativeAdUtil.OnAdLoadListener adListener = new MailER_NativeAdUtil.OnAdLoadListener() {
+                @Override
+                public void onAdLoaded() {
+                    isNativeAdDone = true;
+                    if (isProgressFinished) {
+                        homeNavHandler.postDelayed(() -> navigateToHome(), 1200);
+                    }
+                }
+
+                @Override
+                public void onAdFailed() {
+                    isNativeAdDone = true;
+                    if (isProgressFinished) {
+                        navigateToHome();
+                    }
+                }
+            };
+
             // Load ad format: Large Video / Media Native Ad by default
             if ("banner".equalsIgnoreCase(adType)) {
                 MailER_LoadAds.loadAdmobBannerAd(this, nativeAdContainer, nativeShimmerContainer, customAdId.isEmpty() ? null : customAdId);
             } else if ("medium".equalsIgnoreCase(adType) || "native_medium".equalsIgnoreCase(adType)) {
-                MailER_NativeAdUtil.loadMediumNativeAd(nativeAdContainer, this, nativeShimmerContainer, customAdId);
+                MailER_NativeAdUtil.loadMediumNativeAd(nativeAdContainer, this, nativeShimmerContainer, customAdId, adListener);
             } else {
                 // Default: Large Full Video Native Ad with MediaView (spawner_native_ad_layout.xml)
-                MailER_NativeAdUtil.loadNativeAd(nativeAdContainer, this, nativeShimmerContainer, customAdId);
+                MailER_NativeAdUtil.loadNativeAd(nativeAdContainer, this, nativeShimmerContainer, customAdId, adListener);
             }
         } else {
+            isNativeAdDone = true;
             if (cardNativeAd != null) {
                 cardNativeAd.setVisibility(View.GONE);
             }
@@ -351,7 +379,12 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
             @Override
             public void onAnimationEnd(Animator animation) {
                 super.onAnimationEnd(animation);
-                navigateToHome();
+                isProgressFinished = true;
+                if (isNativeAdDone) {
+                    navigateToHome();
+                } else {
+                    homeNavHandler.postDelayed(() -> navigateToHome(), 1500);
+                }
             }
         });
 
@@ -622,6 +655,9 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
         }
 
         Intent intent = new Intent(MailER_AppLoadingActivity.this, MailER_PosterMainActivity.class);
+        if (getIntent() != null && getIntent().getExtras() != null) {
+            intent.putExtras(getIntent().getExtras());
+        }
         startActivity(intent);
         finish();
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
@@ -634,6 +670,7 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
 
     @Override
     protected void onDestroy() {
+        if (homeNavHandler != null) homeNavHandler.removeCallbacksAndMessages(null);
         super.onDestroy();
         if (progressAnimator != null) {
             progressAnimator.removeAllUpdateListeners();

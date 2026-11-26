@@ -42,8 +42,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="@dimen/_16sdp"
-                        android:paddingTop="@dimen/_12sdp"
-                        android:paddingBottom="@dimen/_8sdp">
+                        android:paddingTop="@dimen/_8sdp"
+                        android:paddingBottom="@dimen/_4sdp">
 
                         <!-- App Logo and Title -->
                         <LinearLayout
@@ -51,7 +51,6 @@
                             android:layout_height="wrap_content"
                             android:layout_centerVertical="true"
                             android:layout_alignParentStart="true"
-                            android:layout_marginStart="@dimen/_8sdp"
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
 
@@ -116,71 +115,111 @@
 
                     </RelativeLayout>
 
-                    <!-- Hero Slider Shimmer Loader -->
-                    <com.facebook.shimmer.ShimmerFrameLayout
-                        android:id="@+id/shimmer_hero_container"
+                    <!-- ==================== MODERN ANIMATED SEARCH BAR ==================== -->
+                    <androidx.cardview.widget.CardView
+                        android:id="@+id/card_search_bar"
                         android:layout_width="match_parent"
-                        android:layout_height="@dimen/_190sdp"
-                        android:layout_marginTop="@dimen/_8sdp"
-                        android:paddingHorizontal="@dimen/_16sdp"
-                        android:visibility="visible"
-                        app:shimmer_auto_start="true">
+                        android:layout_height="@dimen/_42sdp"
+                        android:layout_marginHorizontal="@dimen/_16sdp"
+                        android:layout_marginTop="@dimen/_2sdp"
+                        android:layout_marginBottom="@dimen/_2sdp"
+                        app:cardCornerRadius="@dimen/_12sdp"
+                        app:cardElevation="@dimen/_2sdp"
+                        app:cardBackgroundColor="@color/white"
+                        android:foreground="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true">
 
-                        <androidx.cardview.widget.CardView
+                        <RelativeLayout
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
-                            app:cardCornerRadius="@dimen/_16sdp"
-                            app:cardElevation="0dp"
-                            app:cardBackgroundColor="#E2E8F0" />
-                    </com.facebook.shimmer.ShimmerFrameLayout>
+                            android:background="@drawable/spawner_bg_search_bar"
+                            android:paddingHorizontal="@dimen/_12sdp">
 
-                    <!-- ==================== PREMIUM HERO SLIDER ==================== -->
-                    <androidx.viewpager2.widget.ViewPager2
-                        android:id="@+id/hero_viewpager"
+                            <ImageView
+                                android:id="@+id/iv_search_icon_home"
+                                android:layout_width="@dimen/_18sdp"
+                                android:layout_height="@dimen/_18sdp"
+                                android:layout_alignParentStart="true"
+                                android:layout_centerVertical="true"
+                                android:src="@drawable/spawner_ic_search"
+                                app:tint="#7B2FF7" />
+
+                            <TextSwitcher
+                                android:id="@+id/ts_search_hints"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_toEndOf="@id/iv_search_icon_home"
+                                android:layout_toStartOf="@+id/iv_tune_icon_home"
+                                android:layout_centerVertical="true"
+                                android:layout_marginStart="@dimen/_8sdp"
+                                android:layout_marginEnd="@dimen/_8sdp" />
+
+                            <ImageView
+                                android:id="@+id/iv_tune_icon_home"
+                                android:layout_width="@dimen/_18sdp"
+                                android:layout_height="@dimen/_18sdp"
+                                android:layout_alignParentEnd="true"
+                                android:layout_centerVertical="true"
+                                android:src="@drawable/spawner_ic_tune"
+                                app:tint="#7B2FF7" />
+
+                        </RelativeLayout>
+                    </androidx.cardview.widget.CardView>
+
+                    <!-- ==================== PREMIUM HERO SLIDER WITH AMBIENT GLOW ==================== -->
+                    <RelativeLayout
+                        android:id="@+id/hero_slider_root"
                         android:layout_width="match_parent"
-                        android:layout_height="@dimen/_190sdp"
-                        android:layout_marginTop="@dimen/_8sdp"
-                        android:clipToPadding="false"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/_2sdp"
                         android:clipChildren="false"
-                        android:visibility="gone"/>
+                        android:clipToPadding="false">
+
+                        <!-- Hero Slider Shimmer Loader -->
+                        <com.facebook.shimmer.ShimmerFrameLayout
+                            android:id="@+id/shimmer_hero_container"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/_190sdp"
+                            android:layout_marginTop="@dimen/_2sdp"
+                            android:layout_marginHorizontal="@dimen/_16sdp"
+                            android:visibility="visible"
+                            app:shimmer_auto_start="true"
+                            app:shimmer_base_alpha="0.5"
+                            app:shimmer_duration="1100"
+                            app:shimmer_highlight_alpha="1.0">
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:background="@drawable/spawner_bg_skeleton_placeholder" />
+                        </com.facebook.shimmer.ShimmerFrameLayout>
+
+                        <!-- ==================== PREMIUM HERO SLIDER ==================== -->
+                        <androidx.viewpager2.widget.ViewPager2
+                            android:id="@+id/hero_viewpager"
+                            android:layout_width="match_parent"
+                            android:layout_height="@dimen/_190sdp"
+                            android:layout_marginTop="@dimen/_8sdp"
+                            android:clipToPadding="false"
+                            android:clipChildren="false"
+                            android:visibility="gone"/>
+                    </RelativeLayout>
                         
                     <!-- Dot Indicators -->
                     <LinearLayout
                         android:id="@+id/hero_indicator_layout"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_8sdp"
+                        android:layout_marginTop="@dimen/_6sdp"
                         android:gravity="center"
                         android:orientation="horizontal"/>
 
-                    <!-- ==================== SEARCH / HASHTAG CHIPS ==================== -->
-                    <!-- ==================== BROWSE BY CATEGORY HEADER ==================== -->
-                    <RelativeLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_16sdp"
-                        android:paddingHorizontal="@dimen/_16sdp">
-
-                        <TextView
-                            android:id="@+id/btn_view_all_cat_top"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_alignParentEnd="true"
-                            android:layout_centerVertical="true"
-                            android:text="See All"
-                            android:textColor="@color/accent_purple"
-                            android:textSize="@dimen/_14ssp"
-                            android:fontFamily="@font/spawner_visbyroundcf_bold"
-                            android:foreground="?attr/selectableItemBackground"
-                            android:clickable="true"
-                            android:focusable="true"/>
-
-                    </RelativeLayout>
-
+                    <!-- ==================== SECTION 3: CATEGORY HORIZONTAL BAR ==================== -->
                     <HorizontalScrollView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_16sdp"
+                        android:layout_marginTop="@dimen/_8sdp"
                         android:scrollbars="none"
                         android:overScrollMode="never"
                         android:clipToPadding="false"
@@ -188,85 +227,295 @@
                         android:paddingEnd="@dimen/_16sdp">
 
                         <LinearLayout
+                            android:id="@+id/ll_categories_container"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
                             android:orientation="horizontal">
 
-                            <TextView
+                            <!-- Festival -->
+                            <LinearLayout
                                 android:id="@+id/chip_festival"
-                                android:layout_width="wrap_content"
+                                android:layout_width="@dimen/_52sdp"
                                 android:layout_height="wrap_content"
-                                android:text="🎉 Festival"
-                                android:textColor="#8E24AA"
-                                android:textSize="@dimen/_13ssp"
-                                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:background="@drawable/spawner_bg_chip_purple"
-                                android:paddingHorizontal="@dimen/_16sdp"
-                                android:paddingVertical="@dimen/_8sdp"
-                                android:layout_marginEnd="@dimen/_8sdp"/>
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
 
-                            <TextView
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_festival">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_festival"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_festival"
+                                        android:contentDescription="Festival" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Festival"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- Wedding -->
+                            <LinearLayout
                                 android:id="@+id/chip_wedding"
-                                android:layout_width="wrap_content"
+                                android:layout_width="@dimen/_52sdp"
                                 android:layout_height="wrap_content"
-                                android:text="💍 Wedding"
-                                android:textColor="#E53935"
-                                android:textSize="@dimen/_13ssp"
-                                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:background="@drawable/spawner_bg_chip_pink"
-                                android:paddingHorizontal="@dimen/_16sdp"
-                                android:paddingVertical="@dimen/_8sdp"
-                                android:layout_marginEnd="@dimen/_8sdp"/>
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
 
-                            <TextView
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_wedding">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_wedding"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_wedding"
+                                        android:contentDescription="Wedding" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Wedding"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- Sale -->
+                            <LinearLayout
                                 android:id="@+id/chip_sale"
-                                android:layout_width="wrap_content"
+                                android:layout_width="@dimen/_52sdp"
                                 android:layout_height="wrap_content"
-                                android:text="🛍️ Sale"
-                                android:textColor="#43A047"
-                                android:textSize="@dimen/_13ssp"
-                                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:background="@drawable/spawner_bg_chip_green"
-                                android:paddingHorizontal="@dimen/_16sdp"
-                                android:paddingVertical="@dimen/_8sdp"
-                                android:layout_marginEnd="@dimen/_8sdp"/>
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
 
-                            <TextView
-                                android:id="@+id/chip_birthday"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="🎂 Birthday"
-                                android:textColor="#FB8C00"
-                                android:textSize="@dimen/_13ssp"
-                                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:background="@drawable/spawner_bg_chip_yellow"
-                                android:paddingHorizontal="@dimen/_16sdp"
-                                android:paddingVertical="@dimen/_8sdp"
-                                android:layout_marginEnd="@dimen/_8sdp"/>
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_sale">
 
-                            <TextView
+                                    <ImageView
+                                        android:id="@+id/iv_chip_sale"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_sale"
+                                        android:contentDescription="Sale" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Sale"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- Business -->
+                            <LinearLayout
                                 android:id="@+id/chip_business"
-                                android:layout_width="wrap_content"
+                                android:layout_width="@dimen/_52sdp"
                                 android:layout_height="wrap_content"
-                                android:text="📢 Business"
-                                android:textColor="#1E88E5"
-                                android:textSize="@dimen/_13ssp"
-                                android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:background="@drawable/spawner_bg_chip_blue"
-                                android:paddingHorizontal="@dimen/_16sdp"
-                                android:paddingVertical="@dimen/_8sdp"/>
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
+
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_business">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_business"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_business"
+                                        android:contentDescription="Business" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Business"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- Birthday -->
+                            <LinearLayout
+                                android:id="@+id/chip_birthday"
+                                android:layout_width="@dimen/_52sdp"
+                                android:layout_height="wrap_content"
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
+
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_birthday">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_birthday"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_birthday"
+                                        android:contentDescription="Birthday" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Birthday"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- Events -->
+                            <LinearLayout
+                                android:id="@+id/chip_events"
+                                android:layout_width="@dimen/_52sdp"
+                                android:layout_height="wrap_content"
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical"
+                                android:layout_marginEnd="@dimen/_8sdp">
+
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_events">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_events"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_events"
+                                        android:contentDescription="Events" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="Events"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+
+                            <!-- More (Opens all categories) -->
+                            <LinearLayout
+                                android:id="@+id/chip_more"
+                                android:layout_width="@dimen/_52sdp"
+                                android:layout_height="wrap_content"
+                                android:paddingVertical="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_category_chip_ripple"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:gravity="center"
+                                android:orientation="vertical">
+
+                                <FrameLayout
+                                    android:layout_width="@dimen/_42sdp"
+                                    android:layout_height="@dimen/_42sdp"
+                                    android:background="@drawable/spawner_bg_cat_chip_more">
+
+                                    <ImageView
+                                        android:id="@+id/iv_chip_more"
+                                        android:layout_width="@dimen/_24sdp"
+                                        android:layout_height="@dimen/_24sdp"
+                                        android:layout_gravity="center"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/spawner_ic_cat_more"
+                                        android:contentDescription="More Categories" />
+                                </FrameLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/_5sdp"
+                                    android:text="More"
+                                    android:textColor="#2D2D2D"
+                                    android:textSize="@dimen/_9ssp"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
 
                         </LinearLayout>
                     </HorizontalScrollView>
 
-                    <!-- ==================== PREMIUM 2x2 FEATURE GRID ==================== -->
+                    <!-- ==================== SECTION 4: PREMIUM 2x2 FEATURE GRID ==================== -->
                     <LinearLayout
                         android:id="@+id/layView"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:layout_marginHorizontal="@dimen/_16sdp"
-                        android:layout_marginTop="@dimen/_24sdp"
+                        android:layout_marginHorizontal="@dimen/_14sdp"
+                        android:layout_marginTop="@dimen/_12sdp"
                         android:visibility="visible">
 
                         <!-- Row 1: Templates (Top-Left) + Branding (Top-Right) -->
@@ -280,14 +529,17 @@
                             <androidx.constraintlayout.widget.ConstraintLayout
                                 android:id="@+id/lay_template"
                                 android:layout_width="0dp"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:layout_marginEnd="@dimen/_8sdp"
-                                android:background="@drawable/spawner_bg_card_white_ripple"
+                                android:layout_marginEnd="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_card_feature_grid"
                                 android:clickable="true"
                                 android:focusable="true"
-                                android:elevation="0dp"
-                                android:padding="@dimen/_12sdp">
+                                android:foreground="?attr/selectableItemBackground"
+                                android:paddingStart="@dimen/_8sdp"
+                                android:paddingEnd="@dimen/_8sdp"
+                                android:paddingTop="@dimen/_10sdp"
+                                android:paddingBottom="@dimen/_10sdp">
 
                                 <ImageView
                                     android:id="@+id/icon_readymade"
@@ -303,58 +555,77 @@
                                     app:tint="#FFFFFF"
                                     android:contentDescription="Templates" />
 
-                                <TextView
-                                    android:id="@+id/title_readymade"
+                                <LinearLayout
+                                    android:id="@+id/txt_wrap_template"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:layout_marginStart="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_4sdp"
                                     app:layout_constraintStart_toEndOf="@id/icon_readymade"
+                                    app:layout_constraintEnd_toStartOf="@+id/btn_arrow_template"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent">
+
+                                    <TextView
+                                        android:id="@+id/title_readymade"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Templates"
+                                        android:textColor="#1C1C1E"
+                                        android:textSize="@dimen/_11ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                        android:includeFontPadding="false" />
+
+                                    <TextView
+                                        android:id="@+id/desc_readymade"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/_2sdp"
+                                        android:text="Ready-Made"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="@dimen/_8ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_medium"
+                                        android:includeFontPadding="false" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    android:id="@+id/btn_arrow_template"
+                                    android:layout_width="@dimen/_18sdp"
+                                    android:layout_height="@dimen/_18sdp"
+                                    android:background="@drawable/spawner_bg_circle_chevron_btn"
+                                    android:padding="@dimen/_3sdp"
+                                    android:src="@drawable/spawner_ic_chevron_right"
+                                    android:scaleType="fitCenter"
                                     app:layout_constraintEnd_toEndOf="parent"
                                     app:layout_constraintTop_toTopOf="parent"
-                                    app:layout_constraintBottom_toTopOf="@+id/desc_readymade"
-                                    app:layout_constraintVertical_chainStyle="packed"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:text="Templates"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="@dimen/_13ssp"
-                                    android:maxLines="1"
-                                    app:autoSizeTextType="uniform"
-                                    app:autoSizeMinTextSize="8sp"
-                                    app:autoSizeMaxTextSize="14sp"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_bold" />
-
-                                <TextView
-                                    android:id="@+id/desc_readymade"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    app:layout_constraintStart_toEndOf="@id/icon_readymade"
-                                    app:layout_constraintEnd_toEndOf="parent"
-                                    app:layout_constraintTop_toBottomOf="@id/title_readymade"
                                     app:layout_constraintBottom_toBottomOf="parent"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:layout_marginTop="@dimen/_2sdp"
-                                    android:text="Ready Designs"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="@dimen/_10ssp"
-                                    android:maxLines="3"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_medium" />
+                                    android:contentDescription="Go" />
 
                             </androidx.constraintlayout.widget.ConstraintLayout>
 
-                            <!-- Branding Card (Top-Right) -->
+                            <!-- Rate Us / Review Card (Top-Right) [Branding poster commented out as requested] -->
                             <androidx.constraintlayout.widget.ConstraintLayout
                                 android:id="@+id/lay_design"
                                 android:layout_width="0dp"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:layout_marginStart="@dimen/_8sdp"
-                                android:background="@drawable/spawner_bg_card_white_ripple"
+                                android:layout_marginStart="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_card_feature_grid"
                                 android:clickable="true"
                                 android:focusable="true"
-                                android:elevation="0dp"
-                                android:padding="@dimen/_12sdp">
+                                android:foreground="?attr/selectableItemBackground"
+                                android:paddingStart="@dimen/_8sdp"
+                                android:paddingEnd="@dimen/_8sdp"
+                                android:paddingTop="@dimen/_10sdp"
+                                android:paddingBottom="@dimen/_10sdp">
 
+                                <!--
+                                [Previous Branding Icon - Commented out]
                                 <ImageView
                                     android:id="@+id/icon_rateus"
                                     android:layout_width="@dimen/_36sdp"
@@ -368,43 +639,80 @@
                                     android:scaleType="fitCenter"
                                     app:tint="#FFFFFF"
                                     android:contentDescription="Branding" />
+                                -->
+                                <ImageView
+                                    android:id="@+id/icon_rateus"
+                                    android:layout_width="@dimen/_36sdp"
+                                    android:layout_height="@dimen/_36sdp"
+                                    app:layout_constraintStart_toStartOf="parent"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent"
+                                    android:background="@drawable/spawner_bg_icon_amber"
+                                    android:padding="@dimen/_8sdp"
+                                    android:src="@drawable/spawner_ic_rate_us"
+                                    android:scaleType="fitCenter"
+                                    app:tint="#FFFFFF"
+                                    android:contentDescription="Rate Us" />
 
-                                <TextView
-                                    android:id="@+id/title_rateus"
+                                <LinearLayout
+                                    android:id="@+id/txt_wrap_branding"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:layout_marginStart="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_4sdp"
                                     app:layout_constraintStart_toEndOf="@id/icon_rateus"
+                                    app:layout_constraintEnd_toStartOf="@+id/btn_arrow_branding"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent">
+
+                                    <!--
+                                    [Previous Branding Texts - Commented out]
+                                    <TextView
+                                        android:id="@+id/title_rateus"
+                                        android:text="Branding" ... />
+                                    <TextView
+                                        android:id="@+id/desc_rateus"
+                                        android:text="1-Click Post" ... />
+                                    -->
+                                    <TextView
+                                        android:id="@+id/title_rateus"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Rate Us"
+                                        android:textColor="#1C1C1E"
+                                        android:textSize="@dimen/_11ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                        android:includeFontPadding="false" />
+
+                                    <TextView
+                                        android:id="@+id/desc_rateus"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/_2sdp"
+                                        android:text="Feedback"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="@dimen/_8ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_medium"
+                                        android:includeFontPadding="false" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    android:id="@+id/btn_arrow_branding"
+                                    android:layout_width="@dimen/_18sdp"
+                                    android:layout_height="@dimen/_18sdp"
+                                    android:background="@drawable/spawner_bg_circle_chevron_btn"
+                                    android:padding="@dimen/_3sdp"
+                                    android:src="@drawable/spawner_ic_chevron_right"
+                                    android:scaleType="fitCenter"
                                     app:layout_constraintEnd_toEndOf="parent"
                                     app:layout_constraintTop_toTopOf="parent"
-                                    app:layout_constraintBottom_toTopOf="@+id/desc_rateus"
-                                    app:layout_constraintVertical_chainStyle="packed"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:text="Branding"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="@dimen/_13ssp"
-                                    android:maxLines="1"
-                                    app:autoSizeTextType="uniform"
-                                    app:autoSizeMinTextSize="8sp"
-                                    app:autoSizeMaxTextSize="14sp"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_bold" />
-
-                                <TextView
-                                    android:id="@+id/desc_rateus"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    app:layout_constraintStart_toEndOf="@id/icon_rateus"
-                                    app:layout_constraintEnd_toEndOf="parent"
-                                    app:layout_constraintTop_toBottomOf="@id/title_rateus"
                                     app:layout_constraintBottom_toBottomOf="parent"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:layout_marginTop="@dimen/_2sdp"
-                                    android:text="Create in 1-Click"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="@dimen/_10ssp"
-                                    android:maxLines="3"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_medium" />
+                                    android:contentDescription="Go" />
 
                             </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -414,7 +722,7 @@
                         <LinearLayout
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:layout_marginTop="@dimen/_16sdp"
+                            android:layout_marginTop="@dimen/_8sdp"
                             android:baselineAligned="false"
                             android:orientation="horizontal">
 
@@ -422,14 +730,17 @@
                             <androidx.constraintlayout.widget.ConstraintLayout
                                 android:id="@+id/lay_poster"
                                 android:layout_width="0dp"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:layout_marginEnd="@dimen/_8sdp"
-                                android:background="@drawable/spawner_bg_card_white_ripple"
+                                android:layout_marginEnd="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_card_feature_grid"
                                 android:clickable="true"
                                 android:focusable="true"
-                                android:elevation="0dp"
-                                android:padding="@dimen/_12sdp">
+                                android:foreground="?attr/selectableItemBackground"
+                                android:paddingStart="@dimen/_8sdp"
+                                android:paddingEnd="@dimen/_8sdp"
+                                android:paddingTop="@dimen/_10sdp"
+                                android:paddingBottom="@dimen/_10sdp">
 
                                 <ImageView
                                     android:id="@+id/icon_poster"
@@ -440,47 +751,61 @@
                                     app:layout_constraintBottom_toBottomOf="parent"
                                     android:background="@drawable/spawner_bg_icon_purple"
                                     android:padding="@dimen/_8sdp"
-                                    android:src="@drawable/spawner_ic_backgrounds"
+                                    android:src="@drawable/spawner_ic_custom_pencil"
                                     android:scaleType="fitCenter"
                                     app:tint="#FFFFFF"
                                     android:contentDescription="Custom" />
 
-                                <TextView
-                                    android:id="@+id/title_poster"
+                                <LinearLayout
+                                    android:id="@+id/txt_wrap_custom"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:layout_marginStart="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_4sdp"
                                     app:layout_constraintStart_toEndOf="@id/icon_poster"
+                                    app:layout_constraintEnd_toStartOf="@+id/btn_arrow_custom"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent">
+
+                                    <TextView
+                                        android:id="@+id/title_poster"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Custom"
+                                        android:textColor="#1C1C1E"
+                                        android:textSize="@dimen/_11ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                        android:includeFontPadding="false" />
+
+                                    <TextView
+                                        android:id="@+id/desc_poster"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/_2sdp"
+                                        android:text="From Scratch"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="@dimen/_8ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_medium"
+                                        android:includeFontPadding="false" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    android:id="@+id/btn_arrow_custom"
+                                    android:layout_width="@dimen/_18sdp"
+                                    android:layout_height="@dimen/_18sdp"
+                                    android:background="@drawable/spawner_bg_circle_chevron_btn"
+                                    android:padding="@dimen/_3sdp"
+                                    android:src="@drawable/spawner_ic_chevron_right"
+                                    android:scaleType="fitCenter"
                                     app:layout_constraintEnd_toEndOf="parent"
                                     app:layout_constraintTop_toTopOf="parent"
-                                    app:layout_constraintBottom_toTopOf="@+id/desc_poster"
-                                    app:layout_constraintVertical_chainStyle="packed"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:text="Custom"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="@dimen/_13ssp"
-                                    android:maxLines="1"
-                                    app:autoSizeTextType="uniform"
-                                    app:autoSizeMinTextSize="8sp"
-                                    app:autoSizeMaxTextSize="14sp"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_bold" />
-
-                                <TextView
-                                    android:id="@+id/desc_poster"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    app:layout_constraintStart_toEndOf="@id/icon_poster"
-                                    app:layout_constraintEnd_toEndOf="parent"
-                                    app:layout_constraintTop_toBottomOf="@id/title_poster"
                                     app:layout_constraintBottom_toBottomOf="parent"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:layout_marginTop="@dimen/_2sdp"
-                                    android:text="Design from Scratch"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="@dimen/_10ssp"
-                                    android:maxLines="3"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_medium" />
+                                    android:contentDescription="Go" />
 
                             </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -488,14 +813,17 @@
                             <androidx.constraintlayout.widget.ConstraintLayout
                                 android:id="@+id/lay_creation"
                                 android:layout_width="0dp"
-                                android:layout_height="match_parent"
+                                android:layout_height="wrap_content"
                                 android:layout_weight="1"
-                                android:layout_marginStart="@dimen/_8sdp"
-                                android:background="@drawable/spawner_bg_card_white_ripple"
+                                android:layout_marginStart="@dimen/_4sdp"
+                                android:background="@drawable/spawner_bg_card_feature_grid"
                                 android:clickable="true"
                                 android:focusable="true"
-                                android:elevation="0dp"
-                                android:padding="@dimen/_12sdp">
+                                android:foreground="?attr/selectableItemBackground"
+                                android:paddingStart="@dimen/_8sdp"
+                                android:paddingEnd="@dimen/_8sdp"
+                                android:paddingTop="@dimen/_10sdp"
+                                android:paddingBottom="@dimen/_10sdp">
 
                                 <ImageView
                                     android:id="@+id/icon_creation"
@@ -511,42 +839,56 @@
                                     app:tint="#FFFFFF"
                                     android:contentDescription="Creations" />
 
-                                <TextView
-                                    android:id="@+id/title_creation"
+                                <LinearLayout
+                                    android:id="@+id/txt_wrap_creation"
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:layout_marginStart="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_4sdp"
                                     app:layout_constraintStart_toEndOf="@id/icon_creation"
+                                    app:layout_constraintEnd_toStartOf="@+id/btn_arrow_creation"
+                                    app:layout_constraintTop_toTopOf="parent"
+                                    app:layout_constraintBottom_toBottomOf="parent">
+
+                                    <TextView
+                                        android:id="@+id/title_creation"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Creations"
+                                        android:textColor="#1C1C1E"
+                                        android:textSize="@dimen/_11ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                        android:includeFontPadding="false" />
+
+                                    <TextView
+                                        android:id="@+id/desc_creation"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="@dimen/_2sdp"
+                                        android:text="My Posters"
+                                        android:textColor="#8E8E93"
+                                        android:textSize="@dimen/_8ssp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:fontFamily="@font/spawner_visbyroundcf_medium"
+                                        android:includeFontPadding="false" />
+                                </LinearLayout>
+
+                                <ImageView
+                                    android:id="@+id/btn_arrow_creation"
+                                    android:layout_width="@dimen/_18sdp"
+                                    android:layout_height="@dimen/_18sdp"
+                                    android:background="@drawable/spawner_bg_circle_chevron_btn"
+                                    android:padding="@dimen/_3sdp"
+                                    android:src="@drawable/spawner_ic_chevron_right"
+                                    android:scaleType="fitCenter"
                                     app:layout_constraintEnd_toEndOf="parent"
                                     app:layout_constraintTop_toTopOf="parent"
-                                    app:layout_constraintBottom_toTopOf="@+id/desc_creation"
-                                    app:layout_constraintVertical_chainStyle="packed"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:text="Creations"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="@dimen/_13ssp"
-                                    android:maxLines="1"
-                                    app:autoSizeTextType="uniform"
-                                    app:autoSizeMinTextSize="8sp"
-                                    app:autoSizeMaxTextSize="14sp"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_bold" />
-
-                                <TextView
-                                    android:id="@+id/desc_creation"
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    app:layout_constraintStart_toEndOf="@id/icon_creation"
-                                    app:layout_constraintEnd_toEndOf="parent"
-                                    app:layout_constraintTop_toBottomOf="@id/title_creation"
                                     app:layout_constraintBottom_toBottomOf="parent"
-                                    android:layout_marginStart="@dimen/_8sdp"
-                                    android:layout_marginTop="@dimen/_2sdp"
-                                    android:text="Your Saved Work"
-                                    android:textColor="#8E8E93"
-                                    android:textSize="@dimen/_10ssp"
-                                    android:maxLines="3"
-                                    android:ellipsize="end"
-                                    android:fontFamily="@font/spawner_visbyroundcf_medium" />
+                                    android:contentDescription="Go" />
 
                             </androidx.constraintlayout.widget.ConstraintLayout>
 
@@ -558,32 +900,63 @@
                     <RelativeLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_32sdp"
+                        android:layout_marginTop="@dimen/_18sdp"
                         android:paddingHorizontal="@dimen/_16sdp">
 
-                        <TextView
+                        <LinearLayout
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_alignParentStart="true"
                             android:layout_centerVertical="true"
-                            android:text="🔥 Trending Festival"
-                            android:textColor="@color/text_primary"
-                            android:textSize="@dimen/_18ssp"
-                            android:fontFamily="@font/spawner_visbyroundcf_bold" />
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
 
-                        <TextView
+                            <com.airbnb.lottie.LottieAnimationView
+                                android:id="@+id/lottie_trending_flame"
+                                android:layout_width="@dimen/_22sdp"
+                                android:layout_height="@dimen/_22sdp"
+                                android:layout_marginEnd="@dimen/_4sdp"
+                                app:lottie_autoPlay="true"
+                                app:lottie_loop="true"
+                                app:lottie_rawRes="@raw/spawner_fire_flame" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Trending Festival"
+                                android:textColor="@color/text_primary"
+                                android:textSize="@dimen/_17ssp"
+                                android:fontFamily="@font/spawner_visbyroundcf_bold" />
+                        </LinearLayout>
+
+                        <LinearLayout
                             android:id="@+id/btn_view_all"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_alignParentEnd="true"
                             android:layout_centerVertical="true"
-                            android:text="View All"
-                            android:textColor="@color/accent_purple"
-                            android:textSize="@dimen/_14ssp"
-                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
                             android:foreground="?attr/selectableItemBackground"
                             android:clickable="true"
-                            android:focusable="true"/>
+                            android:focusable="true">
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="View All"
+                                android:textColor="@color/accent_purple"
+                                android:textSize="@dimen/_13ssp"
+                                android:fontFamily="@font/spawner_visbyroundcf_bold" />
+
+                            <ImageView
+                                android:id="@+id/iv_view_all_arrow"
+                                android:layout_width="@dimen/_13sdp"
+                                android:layout_height="@dimen/_13sdp"
+                                android:layout_marginStart="@dimen/_2sdp"
+                                android:src="@drawable/spawner_ic_chevron_right"
+                                app:tint="@color/accent_purple" />
+                        </LinearLayout>
 
                     </RelativeLayout>
 
@@ -592,7 +965,7 @@
                         android:id="@+id/shimmer_trending_container"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_16sdp"
+                        android:layout_marginTop="@dimen/_10sdp"
                         android:paddingStart="@dimen/_16sdp"
                         android:paddingEnd="@dimen/_16sdp"
                         android:visibility="visible"
@@ -606,8 +979,8 @@
                             <!-- Placeholder 1 -->
                             <androidx.cardview.widget.CardView
                                 android:layout_width="@dimen/_140sdp"
-                                android:layout_height="@dimen/_160sdp"
-                                android:layout_marginEnd="@dimen/_12sdp"
+                                android:layout_height="@dimen/_150sdp"
+                                android:layout_marginEnd="@dimen/_8sdp"
                                 app:cardCornerRadius="@dimen/_12sdp"
                                 app:cardElevation="0dp"
                                 app:cardBackgroundColor="#E2E8F0" />
@@ -615,8 +988,8 @@
                             <!-- Placeholder 2 -->
                             <androidx.cardview.widget.CardView
                                 android:layout_width="@dimen/_140sdp"
-                                android:layout_height="@dimen/_160sdp"
-                                android:layout_marginEnd="@dimen/_12sdp"
+                                android:layout_height="@dimen/_150sdp"
+                                android:layout_marginEnd="@dimen/_8sdp"
                                 app:cardCornerRadius="@dimen/_12sdp"
                                 app:cardElevation="0dp"
                                 app:cardBackgroundColor="#E2E8F0" />
@@ -624,7 +997,7 @@
                             <!-- Placeholder 3 -->
                             <androidx.cardview.widget.CardView
                                 android:layout_width="@dimen/_140sdp"
-                                android:layout_height="@dimen/_160sdp"
+                                android:layout_height="@dimen/_150sdp"
                                 app:cardCornerRadius="@dimen/_12sdp"
                                 app:cardElevation="0dp"
                                 app:cardBackgroundColor="#E2E8F0" />
@@ -636,7 +1009,7 @@
                         android:id="@+id/rv_trending_festivals"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/_16sdp"
+                        android:layout_marginTop="@dimen/_10sdp"
                         android:layout_marginBottom="0dp"
                         android:scrollbars="none"
                         android:overScrollMode="never"
@@ -780,7 +1153,7 @@
                 android:layout_height="@dimen/_72sdp"
                 android:layout_alignParentBottom="true"
                 android:background="@drawable/spawner_bg_bottom_nav"
-                android:elevation="@dimen/_16sdp"
+                android:elevation="0dp"
                 android:paddingHorizontal="@dimen/_12sdp"
                 android:clipChildren="false"
                 android:clipToPadding="false">

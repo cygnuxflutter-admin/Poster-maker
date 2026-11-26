@@ -4,7 +4,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_marginHorizontal="@dimen/_16sdp"
-    android:layout_marginVertical="@dimen/_4sdp"
+    android:layout_marginTop="@dimen/_1sdp"
+    android:layout_marginBottom="@dimen/_4sdp"
     app:cardCornerRadius="@dimen/_12sdp"
     app:cardElevation="0dp"
     app:cardBackgroundColor="@android:color/transparent"
@@ -22,9 +23,9 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             app:shimmer_auto_start="true"
-            app:shimmer_base_alpha="0.8"
-            app:shimmer_highlight_alpha="0.25"
-            app:shimmer_duration="1200">
+            app:shimmer_base_alpha="0.5"
+            app:shimmer_highlight_alpha="1.0"
+            app:shimmer_duration="1100">
 
             <View
                 android:layout_width="match_parent"

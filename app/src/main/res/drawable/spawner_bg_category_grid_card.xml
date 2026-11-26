@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Selected state: Soft lavender highlight with purple border, matching Festival card on Home -->
+    <item android:state_selected="true">
+        <ripple android:color="#207B2FF7">
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#F2ECFB" />
+                    <corners android:radius="@dimen/_14sdp" />
+                    <stroke android:width="1.5dp" android:color="#7B2FF7" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+    <!-- Normal unselected state: Clean white card with subtle border, matching feature grid on Home -->
+    <item>
+        <ripple android:color="#10000000">
+            <item>
+                <shape android:shape="rectangle">
+                    <solid android:color="#FFFFFF" />
+                    <corners android:radius="@dimen/_14sdp" />
+                    <stroke android:width="1dp" android:color="#ECEEF2" />
+                </shape>
+            </item>
+        </ripple>
+    </item>
+</selector>

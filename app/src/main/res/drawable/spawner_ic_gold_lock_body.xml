@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="36dp"
+    android:height="36dp"
+    android:viewportWidth="36"
+    android:viewportHeight="36">
+
+    <!-- Lock Body Main Base -->
+    <path
+        android:fillColor="#FFA000"
+        android:pathData="M6,16 C6,14.9 6.9,14 8,14 L28,14 C29.1,14 30,14.9 30,16 L30,30 C30,31.1 29.1,32 28,32 L8,32 C6.9,32 6,31.1 6,30 Z" />
+
+    <!-- Lock Body Golden Gloss Gradient Layer -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M7,15 C7,14.45 7.45,14 8,14 L28,14 C28.55,14 29,14.45 29,15 L29,22 L7,22 Z" />
+
+    <!-- Lock Body Diagonal Highlight -->
+    <path
+        android:fillColor="#FFF9C4"
+        android:pathData="M8,15 L14,15 L7,22 L7,16 C7,15.45 7.45,15 8,15 Z" />
+
+    <!-- Keyhole Outer Dark -->
+    <path
+        android:fillColor="#4E342E"
+        android:pathData="M18,19 C16.62,19 15.5,20.12 15.5,21.5 C15.5,22.38 15.96,23.15 16.65,23.58 L16,27.5 C15.9,28 16.3,28.5 16.85,28.5 L19.15,28.5 C19.7,28.5 20.1,28 20,27.5 L19.35,23.58 C20.04,23.15 20.5,22.38 20.5,21.5 C20.5,20.12 19.38,19 18,19 Z" />
+
+    <!-- Keyhole Specular Center -->
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M18,20 C17.45,20 17,20.45 17,21 C17,21.55 17.45,22 18,22 C18.55,22 19,21.55 19,21 C19,20.45 18.55,20 18,20 Z" />
+</vector>

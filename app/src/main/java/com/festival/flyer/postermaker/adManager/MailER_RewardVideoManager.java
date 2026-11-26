@@ -15,6 +15,7 @@ import com.facebook.ads.InterstitialAdListener;
 import com.festival.flyer.postermaker.BuildConfig;
 import com.festival.flyer.postermaker.R;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
@@ -30,6 +31,7 @@ public class MailER_RewardVideoManager {
     private static AlertDialog alertDialog;
     public static com.facebook.ads.InterstitialAd interstitialFB;
     private static boolean isLoading = false;
+    public static volatile boolean isShowingRewardAd = false;
 
     public interface OnRewardVideoResultListener {
         void onRewardEarned();
@@ -60,7 +62,53 @@ public class MailER_RewardVideoManager {
         showRewardVideoAd(context, null, resultListener);
     }
 
+    public static int getRewardAdTimeoutSeconds(Context context) {
+        int timeoutSec = 5; // Default 5 seconds
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
+                if (masterJson != null && !masterJson.trim().isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("reward_ad_timeout_seconds")) {
+                        timeoutSec = root.optInt("reward_ad_timeout_seconds", timeoutSec);
+                    } else if (root.has("reward_timeout_seconds")) {
+                        timeoutSec = root.optInt("reward_timeout_seconds", timeoutSec);
+                    } else if (root.has("reward_timer_seconds")) {
+                        timeoutSec = root.optInt("reward_timer_seconds", timeoutSec);
+                    } else if (root.has("reward_ad")) {
+                        org.json.JSONObject rwObj = root.optJSONObject("reward_ad");
+                        if (rwObj != null) {
+                            timeoutSec = rwObj.optInt("timeout_seconds", rwObj.optInt("timer_seconds", timeoutSec));
+                        }
+                    } else if (root.has("reward")) {
+                        org.json.JSONObject rwObj = root.optJSONObject("reward");
+                        if (rwObj != null) {
+                            timeoutSec = rwObj.optInt("timeout_seconds", rwObj.optInt("timer_seconds", timeoutSec));
+                        }
+                    }
+                } else {
+                    if (rc.getKeysByPrefix("").contains("reward_ad_timeout_seconds")) {
+                        timeoutSec = (int) rc.getLong("reward_ad_timeout_seconds");
+                    } else if (rc.getKeysByPrefix("").contains("reward_timeout_seconds")) {
+                        timeoutSec = (int) rc.getLong("reward_timeout_seconds");
+                    } else if (rc.getKeysByPrefix("").contains("reward_timer_seconds")) {
+                        timeoutSec = (int) rc.getLong("reward_timer_seconds");
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        if (context != null) {
+            MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+            timeoutSec = pref.getInt("reward_ad_timeout_seconds", pref.getInt("reward_timeout_seconds", timeoutSec));
+        }
+        return Math.max(2, Math.min(timeoutSec, 30));
+    }
     public static void showRewardVideoAd(final Activity context, String customAdId, OnRewardVideoResultListener resultListener) {
+        if (isLoading) {
+            Log.d("[ADS_LOG]", "Reward Video is already loading, ignoring duplicate tap.");
+            return;
+        }
         if (preferenceClass == null) {
             preferenceClass = new MailER_PreferenceClass(context);
         }
@@ -78,6 +126,7 @@ public class MailER_RewardVideoManager {
                 AD_google_Rw = preferenceClass.getAdsId("google_Rw_ID");
             }
         }
+        AD_google_Rw = MailER_PreferenceClass.getSafeAdUnitId(AD_google_Rw, "reward");
 
         if (AD_google_Rw == null || AD_google_Rw.isEmpty()) {
             if (resultListener != null) resultListener.onRewardEarned();
@@ -101,24 +150,82 @@ public class MailER_RewardVideoManager {
         }
 
         isLoading = true;
-        Log.d("[ADS_LOG]", "🎁 Requesting Reward Video ON DEMAND...");
+        final boolean[] isTimedOut = new boolean[]{false};
+        final boolean[] isCompleted = new boolean[]{false};
+
+        int timeoutSeconds = getRewardAdTimeoutSeconds(context);
+        long timeoutMs = timeoutSeconds * 1000L;
+        Log.d("[ADS_LOG]", "🎁 Requesting Reward Video ON DEMAND (Timeout: " + timeoutSeconds + "s)...");
+
+        final String screenName = (context != null) ? MailER_AnalyticsManager.getNormalizedScreenName(context) : "reward_screen";
+        final String finalRewardAdId = AD_google_Rw;
+        final long loadStartTime = System.currentTimeMillis();
+
+        MailER_AnalyticsManager.getInstance().trackAdShowAttempt(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, false);
+        MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
+
+        final android.os.Handler timeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable timeoutRunnable = () -> {
+            if (!isCompleted[0]) {
+                isTimedOut[0] = true;
+                isCompleted[0] = true;
+                isLoading = false;
+                Log.d("[ADS_LOG]", "⏰ Reward Video TIMEOUT (" + timeoutSeconds + "s) reached! Dismissing dialog & granting access.");
+                if (alertDialog != null && alertDialog.isShowing()) {
+                    try {
+                        alertDialog.dismiss();
+                    } catch (Exception ignored) {}
+                }
+                if (resultListener != null) {
+                    resultListener.onRewardEarned();
+                }
+            }
+        };
+        timeoutHandler.postDelayed(timeoutRunnable, timeoutMs);
+
         AdRequest adRequest = new AdRequest.Builder().build();
         RewardedAd.load(context, AD_google_Rw, adRequest, new RewardedAdLoadCallback() {
             @Override
             public void onAdLoaded(@NonNull RewardedAd ad) {
+                timeoutHandler.removeCallbacks(timeoutRunnable);
+                if (isTimedOut[0]) {
+                    Log.d("[ADS_LOG]", "Reward Video loaded after timeout; discarding to avoid interrupting user.");
+                    return;
+                }
+                isCompleted[0] = true;
                 isLoading = false;
+                long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d("[ADS_LOG]", "🟢 Reward Video Ad Loaded Successfully!");
+                MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, durationMs, false);
+
+                // Real-time Ad Revenue Tracking (ILRD)
+                ad.setOnPaidEventListener(adValue -> {
+                    MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, adValue);
+                });
+
                 if (alertDialog != null && alertDialog.isShowing()) {
-                    alertDialog.dismiss();
+                    try {
+                        alertDialog.dismiss();
+                    } catch (Exception ignored) {}
                 }
                 final boolean[] isEarned = new boolean[]{false};
                 ad.setFullScreenContentCallback(new FullScreenContentCallback() {
                     @Override
                     public void onAdDismissedFullScreenContent() {
                         super.onAdDismissedFullScreenContent();
+                        isShowingRewardAd = false;
+                        MailER_AppOpenManager.setIsShowingAd(false);
+                        isLoading = false;
                         Log.d("[ADS_LOG]", "❌ Reward Video Ad Closed by User.");
+                        MailER_AnalyticsManager.getInstance().trackAdDismissed(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
                         if (isEarned[0]) {
                             Log.d("[ADS_LOG]", "✅ User earned reward! Proceeding...");
+                            if (context instanceof Activity) {
+                                Activity act = (Activity) context;
+                                if (!act.isFinishing() && !act.isDestroyed()) {
+                                    com.festival.flyer.postermaker.utils.MailER_ConfettiView.show(act);
+                                }
+                            }
                             if (resultListener != null) resultListener.onRewardEarned();
                         } else {
                             Log.d("[ADS_LOG]", "⚠️ User skipped Ad! Reward not given.");
@@ -130,33 +237,58 @@ public class MailER_RewardVideoManager {
                     @Override
                     public void onAdFailedToShowFullScreenContent(@NonNull AdError adError) {
                         super.onAdFailedToShowFullScreenContent(adError);
+                        isShowingRewardAd = false;
+                        MailER_AppOpenManager.setIsShowingAd(false);
+                        isLoading = false;
                         Log.d("[ADS_LOG]", "🔴 Reward Video Failed to Show: " + adError.getMessage());
+                        MailER_AnalyticsManager.getInstance().trackAdShowFailed(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, adError);
+                        if (alertDialog != null && alertDialog.isShowing()) {
+                            try { alertDialog.dismiss(); } catch (Exception ignored) {}
+                        }
                         if (resultListener != null) resultListener.onRewardEarned();
                     }
 
                     @Override
                     public void onAdShowedFullScreenContent() {
                         super.onAdShowedFullScreenContent();
+                        isShowingRewardAd = true;
+                        MailER_AppOpenManager.setIsShowingAd(true);
                         Log.d("[ADS_LOG]", "📺 Reward Video Displayed on Screen!");
+                        MailER_AnalyticsManager.getInstance().trackAdShown(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
+                    }
+
+                    @Override
+                    public void onAdImpression() {
+                        super.onAdImpression();
+                        MailER_AnalyticsManager.getInstance().trackAdImpression(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
                     }
 
                     @Override
                     public void onAdClicked() {
                         super.onAdClicked();
+                        MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
                         MailER_AppOpenManager.notifyAdClicked();
                     }
                 });
                 ad.show(context, rewardItem -> {
                     isEarned[0] = true;
+                    MailER_AnalyticsManager.getInstance().trackAdRewardEarned(context, finalRewardAdId, "reward_video", screenName, rewardItem != null ? rewardItem.getType() : "access", rewardItem != null ? rewardItem.getAmount() : 1);
                 });
             }
 
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                long durationMs = System.currentTimeMillis() - loadStartTime;
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, loadAdError, durationMs);
+                timeoutHandler.removeCallbacks(timeoutRunnable);
+                if (isTimedOut[0]) return;
+                isCompleted[0] = true;
                 isLoading = false;
                 Log.d("[ADS_LOG]", "🔴 Reward Video Failed to Load: " + loadAdError.getMessage() + ". Executing Fallback (Free Access).");
                 if (alertDialog != null && alertDialog.isShowing()) {
-                    alertDialog.dismiss();
+                    try {
+                        alertDialog.dismiss();
+                    } catch (Exception ignored) {}
                 }
                 // FAIL OPEN: Grant reward if ad fails to load
                 if (resultListener != null) resultListener.onRewardEarned();

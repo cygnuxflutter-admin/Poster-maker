@@ -13,8 +13,8 @@ android {
         applicationId "com.festival.flyer.postermaker"
         minSdkVersion 24
         targetSdk 36
-        versionCode 42
-        versionName "5.1"
+        versionCode 50
+        versionName "6.7"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -36,11 +36,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    java {
-        toolchain {
-            languageVersion = JavaLanguageVersion.of(17)
-        }
-    }
+    // java {
+    //     toolchain {
+    //         languageVersion = JavaLanguageVersion.of(17)
+    //     }
+    // }
 
     testOptions {
         unitTests.returnDefaultValues = true
@@ -115,5 +115,6 @@ dependencies {
     implementation("com.google.android.ump:user-messaging-platform:3.1.0")
     implementation 'com.facebook.shimmer:shimmer:0.5.0'
     implementation 'com.android.installreferrer:installreferrer:2.2'
+    implementation 'com.google.android.play:review:2.0.2'
 
 }

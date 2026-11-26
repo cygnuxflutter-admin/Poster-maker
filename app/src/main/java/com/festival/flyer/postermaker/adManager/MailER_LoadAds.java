@@ -18,6 +18,7 @@ import com.facebook.shimmer.ShimmerFrameLayout;
 import com.festival.flyer.postermaker.BuildConfig;
 import com.festival.flyer.postermaker.R;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.google.ads.mediation.admob.AdMobAdapter;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdRequest;
@@ -31,7 +32,7 @@ public class MailER_LoadAds {
 
     public static ShimmerFrameLayout shimmerFrameLayout;
 
-    private static void destroyExistingBannerView(android.view.ViewGroup container) {
+    public static void destroyExistingBannerView(android.view.ViewGroup container) {
         if (container == null) return;
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
@@ -44,7 +45,7 @@ public class MailER_LoadAds {
         }
     }
 
-    private static boolean hasLoadedAdView(android.view.ViewGroup container) {
+    public static boolean hasLoadedAdView(android.view.ViewGroup container) {
         if (container == null) return false;
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
@@ -150,6 +151,37 @@ public class MailER_LoadAds {
 
         CollapsiblebannerID = MailER_PreferenceClass.getSafeAdUnitId(CollapsiblebannerID, "collapsible");
 
+        if (CollapsiblebannerID == null || CollapsiblebannerID.trim().isEmpty()) {
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(android.view.View.GONE);
+            }
+            if (mainLayout != null) {
+                mainLayout.setVisibility(View.GONE);
+            }
+            if (relativeLayout != null) {
+                relativeLayout.setVisibility(View.GONE);
+            }
+            hideParentBannerContainer(mainLayout);
+            return;
+        }
+
+        final String screenName = MailER_AnalyticsManager.getNormalizedScreenName(activity);
+
+        // Skip reload IMMEDIATELY if banner already loaded in this container (prevents flicker)
+        if (hasLoadedAdView(mainLayout)) {
+            Log.d("[ADS_LOG]", "♻️ Collapsible Banner already loaded in container. Skipping reload.");
+            MailER_AnalyticsManager.getInstance().trackAdCacheHit(activity, MailER_AnalyticsManager.FORMAT_BANNER, CollapsiblebannerID, "collapsible_banner", screenName);
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(View.GONE);
+            }
+            if (mainLayout != null) mainLayout.setVisibility(View.VISIBLE);
+            if (relativeLayout != null) relativeLayout.setVisibility(View.VISIBLE);
+            showParentBannerContainer(mainLayout);
+            return;
+        }
+
         shimmerFrameLayout = shimmer_view_container;
         boolean showShimmerOnFail = MailER_PreferenceClass.isBannerShimmerOnFail(activity);
         if (showShimmerOnFail) {
@@ -177,19 +209,6 @@ public class MailER_LoadAds {
             }
             hideParentBannerContainer(mainLayout);
         }
-
-        // Skip reload if banner already loaded in this container
-        if (hasLoadedAdView(mainLayout)) {
-            Log.d("[ADS_LOG]", "♻️ Collapsible Banner already loaded in container. Skipping reload.");
-            if (shimmer_view_container != null) {
-                shimmer_view_container.stopShimmer();
-                shimmer_view_container.setVisibility(View.GONE);
-            }
-            if (mainLayout != null) mainLayout.setVisibility(View.VISIBLE);
-            if (relativeLayout != null) relativeLayout.setVisibility(View.VISIBLE);
-            showParentBannerContainer(mainLayout);
-            return;
-        }
         destroyExistingBannerView(mainLayout);
         mainLayout.removeAllViews();
         String bannerAdunitID = CollapsiblebannerID ;
@@ -203,6 +222,15 @@ public class MailER_LoadAds {
             extras.putString("collapsible_request_id", UUID.randomUUID().toString());
             AdRequest adRequest = new AdRequest.Builder().addNetworkExtrasBundle(AdMobAdapter.class, extras).build();
 
+            final long loadStartTime = System.currentTimeMillis();
+            final String finalBannerId = bannerAdunitID;
+            MailER_AnalyticsManager.getInstance().trackAdRequest(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName);
+
+            // Real-time Ad Revenue Tracking (ILRD)
+            adView.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName, adValue);
+            });
+
             // Step 1: Add view to container FIRST
             mainLayout.addView(adView);
 
@@ -211,8 +239,17 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
                     super.onAdFailedToLoad(loadAdError);
+                    long durationMs = System.currentTimeMillis() - loadStartTime;
+                    MailER_AnalyticsManager.getInstance().trackAdLoadFailed(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName, loadAdError, durationMs);
                     Log.d("[ADS_LOG]", "🔴 Collapsible Banner Ad Failed to Load: " + loadAdError.getMessage());
                     Log.d("AdTracker", "Collapsible Banner (AdMob) Failed to Load! Error: " + loadAdError.getMessage());
+
+                    // Clean up failed AdView so hasLoadedAdView doesn't falsely report loaded
+                    destroyExistingBannerView(mainLayout);
+                    if (mainLayout != null) {
+                        mainLayout.removeAllViews();
+                    }
+
                     boolean showShimmer = MailER_PreferenceClass.isBannerShimmerOnFail(activity);
                     if (showShimmer) {
                         if (shimmer_view_container != null) {
@@ -243,6 +280,8 @@ public class MailER_LoadAds {
                 }
                 @Override
                 public void onAdLoaded() {
+                    long durationMs = System.currentTimeMillis() - loadStartTime;
+                    MailER_AnalyticsManager.getInstance().trackAdLoaded(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName, durationMs, false);
                     Log.d("[ADS_LOG]", "🟢 Collapsible Banner Ad Loaded & Displayed Successfully!");
                     Log.d("AdTracker", "AdMob Collapsible Banner Ad Loaded Successfully!");
                     super.onAdLoaded();
@@ -262,11 +301,13 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdImpression() {
                     super.onAdImpression();
+                    MailER_AnalyticsManager.getInstance().trackAdImpression(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName);
                     Log.d("[ADS_LOG]", "🟢 SUCCESS: Collapsible Banner Ad IMPRESSION Logged!");
                 }
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
                 @Override
@@ -314,22 +355,49 @@ public class MailER_LoadAds {
 
     }
 
-    private static AdSize getAdSize(Activity activity, FrameLayout mainLayout) {
+    private static AdSize getAdSize(Activity activity, View mainLayout) {
+        if (activity == null) {
+            return AdSize.BANNER;
+        }
+        float density = activity.getResources().getDisplayMetrics().density;
+        if (density <= 0) density = 1.0f;
 
-        Display display = activity.getWindowManager().getDefaultDisplay();
-        DisplayMetrics outMetrics = new DisplayMetrics();
-        display.getMetrics(outMetrics);
+        float adWidthPixels = 0;
+        if (mainLayout != null && mainLayout.getWidth() > 0) {
+            adWidthPixels = mainLayout.getWidth();
+        }
 
-        float density = outMetrics.density;
+        if (adWidthPixels <= 0) {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                try {
+                    android.view.WindowMetrics windowMetrics = activity.getWindowManager().getCurrentWindowMetrics();
+                    android.graphics.Insets insets = windowMetrics.getWindowInsets()
+                            .getInsetsIgnoringVisibility(android.view.WindowInsets.Type.systemBars());
+                    adWidthPixels = windowMetrics.getBounds().width() - insets.left - insets.right;
+                } catch (Exception e) {
+                    DisplayMetrics outMetrics = new DisplayMetrics();
+                    activity.getWindowManager().getDefaultDisplay().getMetrics(outMetrics);
+                    adWidthPixels = outMetrics.widthPixels;
+                }
+            } else {
+                DisplayMetrics outMetrics = new DisplayMetrics();
+                activity.getWindowManager().getDefaultDisplay().getMetrics(outMetrics);
+                adWidthPixels = outMetrics.widthPixels;
+            }
 
-        float adWidthPixels = mainLayout.getWidth();
-
-
-        if (adWidthPixels == 0) {
-            adWidthPixels = outMetrics.widthPixels;
+            if (mainLayout != null) {
+                int padding = mainLayout.getPaddingLeft() + mainLayout.getPaddingRight();
+                adWidthPixels -= padding;
+            }
         }
 
         int adWidth = (int) (adWidthPixels / density);
+        if (adWidth <= 0) {
+            adWidth = (int) (activity.getResources().getDisplayMetrics().widthPixels / density);
+        }
+        if (adWidth <= 0) {
+            adWidth = 320;
+        }
         return AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, adWidth);
     }
 
@@ -349,6 +417,40 @@ public class MailER_LoadAds {
             hideParentBannerContainer(mainLayout);
             return;
         }
+        final String screenName = MailER_AnalyticsManager.getNormalizedScreenName(activity);
+        String resolvedBannerId = (customAdUnitId != null && !customAdUnitId.trim().isEmpty())
+                ? customAdUnitId.trim()
+                : new MailER_PreferenceClass(activity).getAdsId("BannerAdunitID");
+        resolvedBannerId = MailER_PreferenceClass.getSafeAdUnitId(resolvedBannerId, "banner");
+        final String bannerAdunitID = resolvedBannerId;
+
+        if (bannerAdunitID == null || bannerAdunitID.trim().isEmpty()) {
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(android.view.View.GONE);
+            }
+            if (mainLayout != null) {
+                mainLayout.setVisibility(View.GONE);
+            }
+            hideParentBannerContainer(mainLayout);
+            return;
+        }
+
+        // Skip reload IMMEDIATELY if banner already loaded in this container (prevents flicker)
+        if (hasLoadedAdView(mainLayout)) {
+            Log.d("[ADS_LOG]", "♻️ Banner Ad already loaded in container. Skipping reload.");
+            MailER_AnalyticsManager.getInstance().trackAdCacheHit(activity, MailER_AnalyticsManager.FORMAT_BANNER, bannerAdunitID, "standard_banner", screenName);
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(View.GONE);
+            }
+            if (mainLayout != null) {
+                mainLayout.setVisibility(View.VISIBLE);
+            }
+            showParentBannerContainer(mainLayout);
+            return;
+        }
+
         shimmerFrameLayout = shimmer_view_container;
 
         boolean showShimmerOnFail = MailER_PreferenceClass.isBannerShimmerOnFail(activity);
@@ -371,31 +473,24 @@ public class MailER_LoadAds {
             }
             hideParentBannerContainer(mainLayout);
         }
-
-        // Skip reload if banner already loaded in this container
-        if (hasLoadedAdView(mainLayout)) {
-            Log.d("[ADS_LOG]", "♻️ Banner Ad already loaded in container. Skipping reload.");
-            if (shimmer_view_container != null) {
-                shimmer_view_container.stopShimmer();
-                shimmer_view_container.setVisibility(View.GONE);
-            }
-            mainLayout.setVisibility(View.VISIBLE);
-            showParentBannerContainer(mainLayout);
-            return;
-        }
         destroyExistingBannerView(mainLayout);
         mainLayout.removeAllViews();
-        String bannerAdunitID = (customAdUnitId != null && !customAdUnitId.trim().isEmpty())
-                ? customAdUnitId.trim()
-                : new MailER_PreferenceClass(activity).getAdsId("BannerAdunitID");
-        bannerAdunitID = MailER_PreferenceClass.getSafeAdUnitId(bannerAdunitID, "banner");
         if (bannerAdunitID != null && !bannerAdunitID.trim().isEmpty()) {
             AdView adView = new AdView(activity);
-            AdSize adSize = getAdSize(activity);
+            AdSize adSize = getAdSize(activity, mainLayout);
             adView.setAdSize(adSize);
             adView.setAdUnitId(bannerAdunitID);
 
             AdRequest adRequest = new AdRequest.Builder().build();
+
+            final long loadStartTime = System.currentTimeMillis();
+            final String finalBannerId = bannerAdunitID;
+            MailER_AnalyticsManager.getInstance().trackAdRequest(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName);
+
+            // Real-time Ad Revenue Tracking (ILRD)
+            adView.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName, adValue);
+            });
 
             // Step 1: Add view FIRST
             RelativeLayout.LayoutParams bannerParameters =
@@ -410,7 +505,16 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
                     super.onAdFailedToLoad(loadAdError);
+                    long durationMs = System.currentTimeMillis() - loadStartTime;
+                    MailER_AnalyticsManager.getInstance().trackAdLoadFailed(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName, loadAdError, durationMs);
                     Log.d("[ADS_LOG]", "🔴 Banner Ad (AdMob) Failed to Load: " + loadAdError.getMessage());
+
+                    // Clean up failed AdView so hasLoadedAdView doesn't falsely report loaded
+                    destroyExistingBannerView(mainLayout);
+                    if (mainLayout != null) {
+                        mainLayout.removeAllViews();
+                    }
+
                     boolean showShimmer = MailER_PreferenceClass.isBannerShimmerOnFail(activity);
                     if (showShimmer) {
                         if (shimmer_view_container != null) {
@@ -435,6 +539,8 @@ public class MailER_LoadAds {
                 }
                 @Override
                 public void onAdLoaded() {
+                    long durationMs = System.currentTimeMillis() - loadStartTime;
+                    MailER_AnalyticsManager.getInstance().trackAdLoaded(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName, durationMs, false);
                     Log.d("[ADS_LOG]", "🟢 AdMob Banner Ad Loaded & Displayed Successfully!");
                     super.onAdLoaded();
                     // Ad loaded — now show the container cleanly
@@ -451,11 +557,13 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdImpression() {
                     super.onAdImpression();
+                    MailER_AnalyticsManager.getInstance().trackAdImpression(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName);
                     Log.d("[ADS_LOG]", "🟢 SUCCESS: Banner Ad IMPRESSION Logged!");
                 }
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
                 @Override
@@ -500,7 +608,8 @@ public class MailER_LoadAds {
         destroyExistingBannerView(mainLayout);
         mainLayout.removeAllViews();
         String AdxBannerAdunitID = new MailER_PreferenceClass(activity).getAdsId("AdxBannerAdunitID");
-        if (AdxBannerAdunitID != null) {
+        AdxBannerAdunitID = MailER_PreferenceClass.getSafeAdUnitId(AdxBannerAdunitID, "banner");
+        if (AdxBannerAdunitID != null && !AdxBannerAdunitID.trim().isEmpty()) {
             AdView adView = new AdView(activity);
             AdSize adSize = getAdSize(activity);
             adView.setAdSize(adSize);
@@ -593,15 +702,7 @@ public class MailER_LoadAds {
     }
 
     private static AdSize getAdSize(Activity activity) {
-        Display display = activity.getWindowManager().getDefaultDisplay();
-        DisplayMetrics outMetrics = new DisplayMetrics();
-        display.getMetrics(outMetrics);
-
-        float widthPixels = outMetrics.widthPixels;
-        float density = outMetrics.density;
-
-        int adWidth = (int) (widthPixels / density);
-        return AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(activity, adWidth);
+        return getAdSize(activity, null);
     }
 
 }

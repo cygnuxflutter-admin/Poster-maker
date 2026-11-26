@@ -1,6 +1,7 @@
 package com.festival.flyer.postermaker.utils;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
@@ -15,8 +16,12 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.Shader;
 import android.media.ExifInterface;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
 import android.os.ParcelFileDescriptor;
+import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -29,9 +34,11 @@ import com.festival.flyer.postermaker.R;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileDescriptor;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
 public class MailER_BitmapUtils {
 
@@ -500,43 +507,86 @@ public class MailER_BitmapUtils {
     }
 
     public static String saveBitmap(Activity activity, Bitmap bitmap) {
-        String filename = null;
+        if (activity == null || bitmap == null) {
+            return null;
+        }
 
-        //File pictureFileDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DCIM), "/" + activity.getResources().getString(R.string.company_name) + "/" + activity.getResources().getString(R.string.app_name));
-        File pictureFileDir = new File(MyApplication.getInstance().GetMainPath());
-        if (pictureFileDir.exists() || pictureFileDir.mkdirs()) {
-            String photoFile = "PosterMaker_" + System.currentTimeMillis();
+        String photoFile = "PosterMaker_" + System.currentTimeMillis() + ".png";
+        String savedFilePath = null;
 
-            photoFile = photoFile + ".png";
+        try {
+            Bitmap newBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(newBitmap);
+            canvas.drawColor(android.graphics.Color.WHITE);
+            canvas.drawBitmap(bitmap, 0.0f, 0.0f, null);
 
-            filename = pictureFileDir.getPath() + File.separator + photoFile;
-            File pictureFile = new File(filename);
-            try {
-                if (!pictureFile.exists()) {
-                    pictureFile.createNewFile();
+            String appName = activity.getString(R.string.app_name);
+            boolean savedViaMediaStore = false;
+
+            // 1. On Android 10+ (Q+), save directly to public Pictures/AppName via MediaStore
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    ContentValues values = new ContentValues();
+                    values.put(MediaStore.Images.Media.DISPLAY_NAME, photoFile);
+                    values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+                    values.put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + File.separator + appName);
+                    values.put(MediaStore.Images.Media.IS_PENDING, 1);
+
+                    Uri uri = activity.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+                    if (uri != null) {
+                        try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
+                            newBitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                            if (out != null) out.flush();
+                        }
+                        values.clear();
+                        values.put(MediaStore.Images.Media.IS_PENDING, 0);
+                        activity.getContentResolver().update(uri, values, null, null);
+
+                        File publicFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), appName + File.separator + photoFile);
+                        savedFilePath = publicFile.getAbsolutePath();
+                        savedViaMediaStore = true;
+                    }
+                } catch (Exception mediaEx) {
+                    Log.e("SaveBitmap", "MediaStore insert failed, falling back: " + mediaEx.getMessage());
                 }
-                FileOutputStream fileOutputStream = new FileOutputStream(pictureFile);
-
-                DisplayMetrics metrics = new DisplayMetrics();
-                activity.getWindowManager().getDefaultDisplay().getMetrics(metrics);
-
-                Bitmap newBitmap = Bitmap.createBitmap(bitmap.getWidth(), bitmap.getHeight(), bitmap.getConfig());
-                Canvas canvas = new Canvas(newBitmap);
-                canvas.drawColor(-1);
-                canvas.drawBitmap(bitmap, 0.0f, 0.0f, null);
-                newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fileOutputStream);
-                newBitmap.recycle();
-
-                fileOutputStream.flush();
-                fileOutputStream.close();
-                activity.sendBroadcast(new Intent("android.intent.action.MEDIA_SCANNER_SCAN_FILE", Uri.fromFile(pictureFile)));
-            } catch (Exception e) {
-                filename = null;
-                e.printStackTrace();
             }
 
+            // 2. Pre-Android 10 or MediaStore fallback: Save to public directory or appDir
+            if (!savedViaMediaStore) {
+                try {
+                    File publicDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), appName);
+                    if (!publicDir.exists()) {
+                        publicDir.mkdirs();
+                    }
+                    File publicFile = new File(publicDir, photoFile);
+                    try (FileOutputStream fos = new FileOutputStream(publicFile)) {
+                        newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                        fos.flush();
+                    }
+                    savedFilePath = publicFile.getAbsolutePath();
+                    MediaScannerConnection.scanFile(activity, new String[]{publicFile.getAbsolutePath()}, new String[]{"image/png"}, null);
+                } catch (Exception legacyEx) {
+                    Log.e("SaveBitmap", "Public dir save failed, fallback to appDir: " + legacyEx.getMessage());
+                    File appDir = activity.getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+                    File pictureFileDir = new File(appDir, appName);
+                    if (!pictureFileDir.exists()) pictureFileDir.mkdirs();
+                    File pictureFile = new File(pictureFileDir, photoFile);
+                    try (FileOutputStream fos = new FileOutputStream(pictureFile)) {
+                        newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                        fos.flush();
+                    }
+                    savedFilePath = pictureFile.getAbsolutePath();
+                    MediaScannerConnection.scanFile(activity, new String[]{pictureFile.getAbsolutePath()}, new String[]{"image/png"}, null);
+                }
+            }
+
+            newBitmap.recycle();
+        } catch (Exception e) {
+            Log.e("SaveBitmap", "Error saving bitmap: " + e.getMessage());
+            savedFilePath = null;
         }
-        return filename;
+
+        return savedFilePath;
     }
 
     public static void savePremiumPath(Activity activity, Bitmap bitmap) {

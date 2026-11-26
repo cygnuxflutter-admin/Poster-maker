@@ -4,13 +4,13 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:layout_marginEnd="@dimen/_6sdp"
-    android:layout_marginTop="@dimen/_4sdp"
-    android:layout_marginBottom="@dimen/_4sdp"
+    android:layout_marginTop="@dimen/_1sdp"
+    android:layout_marginBottom="@dimen/_1sdp"
     android:background="@drawable/spawner_tab_pill_selector"
     android:gravity="center"
     android:orientation="horizontal"
-    android:paddingStart="@dimen/_12sdp"
-    android:paddingEnd="@dimen/_12sdp"
+    android:paddingStart="@dimen/_11sdp"
+    android:paddingEnd="@dimen/_11sdp"
     android:paddingTop="@dimen/_8sdp"
     android:paddingBottom="@dimen/_8sdp"
     android:clickable="true"
@@ -21,7 +21,7 @@
         android:layout_width="@dimen/_18sdp"
         android:layout_height="@dimen/_18sdp"
         android:layout_marginEnd="@dimen/_6sdp"
-        android:scaleType="centerCrop"
+        android:scaleType="fitCenter"
         android:visibility="gone" />
 
     <TextView
@@ -37,10 +37,9 @@
         android:layout_height="wrap_content"
         android:fontFamily="@font/spawner_visbyroundcf_bold"
         android:gravity="center_vertical|start"
-        android:breakStrategy="high_quality"
-        android:hyphenationFrequency="none"
-        android:maxLines="2"
-        android:minLines="2"
+        android:maxLines="1"
+        android:singleLine="true"
+        android:ellipsize="end"
         android:textColor="#000000"
         android:textSize="@dimen/_11ssp" />
 </LinearLayout>

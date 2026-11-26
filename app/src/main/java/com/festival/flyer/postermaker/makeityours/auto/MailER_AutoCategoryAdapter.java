@@ -10,8 +10,16 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.recyclerview.widget.RecyclerView;
+
+import android.graphics.drawable.Drawable;
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.festival.flyer.postermaker.R;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -135,12 +143,69 @@ public class MailER_AutoCategoryAdapter extends RecyclerView.Adapter<MailER_Auto
             }
             holder.tvText.setText(titleCase.toString());
 
-            if (holder.ivThumbnail != null) {
-                holder.ivThumbnail.setVisibility(View.GONE);
+            final String fallbackEmoji = getEmojiForCategory(name);
+
+            if (thumbUrl != null && !thumbUrl.trim().isEmpty()) {
+                thumbUrl = thumbUrl.trim();
+                if (!thumbUrl.startsWith("http://") && !thumbUrl.startsWith("https://")) {
+                    com.festival.flyer.postermaker.utils.MailER_PreferenceClass pref = new com.festival.flyer.postermaker.utils.MailER_PreferenceClass(context);
+                    String baseUrl = pref.getDataType("field_51");
+                    if (baseUrl != null && !baseUrl.isEmpty()) {
+                        if (baseUrl.endsWith("/") || thumbUrl.startsWith("/")) {
+                            thumbUrl = baseUrl + thumbUrl;
+                        } else {
+                            thumbUrl = baseUrl + "/" + thumbUrl;
+                        }
+                    }
+                }
             }
-            if (holder.tvEmoji != null) {
-                holder.tvEmoji.setText(getEmojiForCategory(name));
-                holder.tvEmoji.setVisibility(View.VISIBLE);
+
+            boolean hasThumb = (!isMore && thumbUrl != null && !thumbUrl.trim().isEmpty());
+
+            if (hasThumb && holder.ivThumbnail != null) {
+                if (holder.tvEmoji != null) {
+                    holder.tvEmoji.setText(fallbackEmoji);
+                    holder.tvEmoji.setVisibility(View.VISIBLE);
+                }
+                holder.ivThumbnail.setVisibility(View.GONE);
+
+                Glide.with(context)
+                    .load(thumbUrl)
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .listener(new RequestListener<Drawable>() {
+                        @Override
+                        public boolean onLoadFailed(@Nullable GlideException e, Object modelObj, Target<Drawable> target, boolean isFirstResource) {
+                            if (holder.ivThumbnail != null) {
+                                holder.ivThumbnail.setVisibility(View.GONE);
+                            }
+                            if (holder.tvEmoji != null) {
+                                holder.tvEmoji.setText(fallbackEmoji);
+                                holder.tvEmoji.setVisibility(View.VISIBLE);
+                            }
+                            return false;
+                        }
+
+                        @Override
+                        public boolean onResourceReady(Drawable resource, Object modelObj, Target<Drawable> target, DataSource dataSource, boolean isFirstResource) {
+                            if (holder.ivThumbnail != null) {
+                                holder.ivThumbnail.setVisibility(View.VISIBLE);
+                            }
+                            if (holder.tvEmoji != null) {
+                                holder.tvEmoji.setVisibility(View.GONE);
+                            }
+                            return false;
+                        }
+                    })
+                    .into(holder.ivThumbnail);
+            } else {
+                if (holder.ivThumbnail != null) {
+                    Glide.with(context).clear(holder.ivThumbnail);
+                    holder.ivThumbnail.setVisibility(View.GONE);
+                }
+                if (holder.tvEmoji != null) {
+                    holder.tvEmoji.setText(fallbackEmoji);
+                    holder.tvEmoji.setVisibility(View.VISIBLE);
+                }
             }
 
             boolean isSelected = !isMore && (selectedPosition == position);

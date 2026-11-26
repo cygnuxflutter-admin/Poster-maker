@@ -10,6 +10,7 @@ import android.widget.Toast;
 
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import com.festival.flyer.postermaker.utils.MailER_FileUtils;
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.recyclerview.widget.StaggeredGridLayoutManager;
 
@@ -74,7 +75,7 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        findViewById(R.id.ic_back).setOnClickListener(v -> onBackPressed());
+        findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         rvLiked = findViewById(R.id.rv_liked);
         tvNoData = findViewById(R.id.tv_no_data);
@@ -100,9 +101,10 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        float screenDensity = getResources().getDisplayMetrics().density;
         int screenWidth = displayMetrics.widthPixels;
-        int cellWidth = (int) (screenWidth - (42 * screenDensity)) / 2;
+        int pad = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._12sdp);
+        int cardMargin = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._4sdp);
+        int cellWidth = (screenWidth - (2 * pad) - (4 * cardMargin)) / 2;
         int cellHeight = (800 * cellWidth) / 507;
 
         adapter = new MailER_PosterGroupChildAdapter(this, likedTemplates, 0, cellWidth, cellHeight, (cat_id, post_id, premium) -> {
@@ -110,27 +112,70 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
                 Toast.makeText(this, "This template is from an older version. Please unlike and like it again from the main categories.", Toast.LENGTH_LONG).show();
                 return;
             }
-            if (MailER_NetworkUtils.isNetworkAvailable(this)) {
-                int pos = 0;
-                for (int i = 0; i < likedTemplates.size(); i++) {
-                    if (likedTemplates.get(i).getPost_id() == post_id) {
-                        pos = i;
-                        break;
-                    }
-                }
-                Intent intent = new Intent(this, MailER_TemplatePreviewActivity.class);
-                intent.putExtra("cat_id", cat_id);
-                intent.putExtra("cat_name", "Favorites");
-                intent.putExtra("selected_position", pos);
-                intent.putExtra("selected_post_id", post_id);
-                MailER_TemplatePreviewActivity.tempPosterList = likedTemplates;
-                intent.putExtra("poster_list", likedTemplates);
-                startActivity(intent);
-            } else {
+            if (!MailER_NetworkUtils.isNetworkAvailable(this)) {
                 Toast.makeText(this, "Make sure you are connected to internet!!", Toast.LENGTH_SHORT).show();
+                return;
             }
+            int pos = 0;
+            for (int i = 0; i < likedTemplates.size(); i++) {
+                if (likedTemplates.get(i).getPost_id() == post_id) {
+                    pos = i;
+                    break;
+                }
+            }
+            final int finalPos = pos;
+            boolean isAlreadyUnlocked = MailER_PreferenceClass.isPosterUnlocked(this, post_id);
+            if (premium && !isAlreadyUnlocked && MailER_PreferenceClass.isProOpenPopupEnabled(this, true)) {
+                MailER_MaterialDialogUtils.getInstance().rewardDialog(this, "Watch Ad to Unlock", "Watch a short ad to view and use this premium template", materialDialog -> {
+                    if (materialDialog != null && materialDialog.isShowing()) {
+                        materialDialog.dismiss();
+                    }
+                    String pAdType = preferenceClass.getDataType("templates_premium_ad_type", preferenceClass.getDataType("PremiumAdType", "reward"));
+                    String customRwId = preferenceClass.getAdsId("templates_reward_ad_id");
+                    if (pAdType != null && pAdType.equalsIgnoreCase("Reward")) {
+                        com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.showRewardVideoAd(MailER_LikedTemplatesActivity.this, customRwId, new com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                            @Override
+                            public void onRewardEarned() {
+                                MailER_PreferenceClass.addUnlockedPoster(MailER_LikedTemplatesActivity.this, post_id);
+                                openLikedTemplatePreview(cat_id, post_id, finalPos, true);
+                            }
+
+                            @Override
+                            public void onRewardSkipped() {
+                                Toast.makeText(MailER_LikedTemplatesActivity.this, "Watch complete ad to unlock this template", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    } else {
+                        MyApplication.showInterstitialAdWithOutCount(MailER_LikedTemplatesActivity.this, () -> {
+                            MailER_PreferenceClass.addUnlockedPoster(MailER_LikedTemplatesActivity.this, post_id);
+                            openLikedTemplatePreview(cat_id, post_id, finalPos, true);
+                        });
+                    }
+                }, materialDialog -> {
+                    if (materialDialog != null && materialDialog.isShowing()) {
+                        materialDialog.dismiss();
+                    }
+                });
+                return;
+            }
+            com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_LikedTemplatesActivity.this, () -> {
+                openLikedTemplatePreview(cat_id, post_id, finalPos, isAlreadyUnlocked);
+            });
         });
         rvLiked.setAdapter(adapter);
+    }
+
+    private void openLikedTemplatePreview(int cat_id, int post_id, int pos, boolean isRewarded) {
+        Intent intent = new Intent(this, MailER_TemplatePreviewActivity.class);
+        intent.putExtra("cat_id", cat_id);
+        intent.putExtra("cat_name", "Favorites");
+        intent.putExtra("selected_position", pos);
+        intent.putExtra("selected_post_id", post_id);
+        intent.putExtra("is_initially_unlocked", isRewarded);
+        intent.putExtra("is_rewarded", false);
+        MailER_TemplatePreviewActivity.tempPosterList = likedTemplates;
+        intent.putExtra("poster_list", likedTemplates);
+        startActivity(intent);
     }
 
     private void loadLikedTemplates() {
@@ -188,9 +233,20 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
                                     }
                                 }
 
-                                if (preferenceClass.getInt("download") == 0) {
+                                if (text_model != null) {
                                     for (int i = 0; i < text_model.size(); i++) {
-                                        stringArrayList.add(preferenceClass.getDataType("field_52") + text_model.get(i).getFont_family());
+                                        String fontFamily = text_model.get(i).getFont_family();
+                                        if (fontFamily != null && !fontFamily.trim().isEmpty()) {
+                                            if (!MailER_FileUtils.isAssetExists(fontFamily, MailER_LikedTemplatesActivity.this)) {
+                                                String fontBase = preferenceClass.getDataType("field_52");
+                                                if (fontBase != null && !fontBase.trim().isEmpty()) {
+                                                    if (!fontBase.endsWith("/")) {
+                                                        fontBase += "/";
+                                                    }
+                                                    stringArrayList.add(fontBase + fontFamily);
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 

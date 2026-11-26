@@ -4,6 +4,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.AsyncTask;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.LayoutInflater;
@@ -63,7 +64,11 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
     private ImageView ivEditIcon;
     private ProgressBar pbEditLoading;
     private LinearLayout btnEditBottom;
+    private long lastBottomEditClickTime = 0;
 
+    private final java.util.Set<String> unlockedBackgrounds = new java.util.HashSet<>();
+    private final java.util.Set<String> unlockedEditBackgrounds = new java.util.HashSet<>();
+    private BackgroundPreviewAdapter adapter;
     private ArrayList<MailER_BgImage> bgList = new ArrayList<>();
     private String catName;
     private String selectedPath;
@@ -86,12 +91,6 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-            @Override
-            public void handleOnBackPressed() {
-                finish();
-            }
-        });
 
         preferenceClass = new MailER_PreferenceClass(this);
         likeManager = new MailER_LikeManager(this);
@@ -101,6 +100,12 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         selectedPosition = getIntent().getIntExtra("selected_position", 0);
         mode = getIntent().getStringExtra("mode");
         if (mode == null) mode = "";
+        isRewarded = getIntent().getBooleanExtra("is_rewarded", false);
+        boolean isInitiallyUnlocked = getIntent().getBooleanExtra("is_initially_unlocked", isRewarded);
+        if (isInitiallyUnlocked && selectedPath != null && !selectedPath.isEmpty()) {
+            unlockedBackgrounds.add(selectedPath);
+            com.festival.flyer.postermaker.utils.MailER_PreferenceClass.addUnlockedBackground(this, selectedPath);
+        }
 
         if (tempBgList != null && !tempBgList.isEmpty()) {
             bgList = new ArrayList<>(tempBgList);
@@ -175,18 +180,21 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         viewPager2 = findViewById(R.id.viewPager2);
         viewPager2.setOrientation(ViewPager2.ORIENTATION_VERTICAL);
 
-        BackgroundPreviewAdapter adapter = new BackgroundPreviewAdapter();
+        adapter = new BackgroundPreviewAdapter();
         viewPager2.setAdapter(adapter);
 
         if (selectedPosition < bgList.size()) {
             viewPager2.setCurrentItem(selectedPosition, false);
         }
+        updateBottomButtonState(selectedPosition);
 
         viewPager2.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
             @Override
             public void onPageSelected(int position) {
                 super.onPageSelected(position);
                 updateSubtitle(position);
+                updateBottomButtonState(position);
+                isRewarded = false;
 
                 View lytSwipeHint = findViewById(R.id.lyt_swipe_hint);
                 if (position > 0 && lytSwipeHint != null && lytSwipeHint.getVisibility() == View.VISIBLE) {
@@ -215,11 +223,21 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         }
 
         if (btnEditBottom != null) {
-            btnEditBottom.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_TouchFeedbackHelper.attachSpringTouch(btnEditBottom, v -> {
                 if (isLoadingBg) return;
+                long now = android.os.SystemClock.elapsedRealtime();
+                if (now - lastBottomEditClickTime < 400) return;
+                lastBottomEditClickTime = now;
                 int currentPos = viewPager2.getCurrentItem();
                 if (currentPos >= 0 && currentPos < bgList.size()) {
-                    onBgSelectedForEdit(bgList.get(currentPos));
+                    MailER_BgImage currentItem = bgList.get(currentPos);
+                    String bgKey = currentItem.getImage_url() != null && !currentItem.getImage_url().isEmpty() ? currentItem.getImage_url() : currentItem.getThumb_url();
+                    boolean isLocked = currentItem.isPremium() && !unlockedBackgrounds.contains(bgKey) && !com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(MailER_BackgroundPreviewActivity.this, bgKey) && com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isProOpenPopupEnabled(MailER_BackgroundPreviewActivity.this, false);
+                    if (isLocked) {
+                        promptUnlockBackground(currentItem, currentPos);
+                    } else {
+                        onBgSelectedForEdit(currentItem);
+                    }
                 }
             });
         }
@@ -236,6 +254,80 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         }
     }
 
+    private void updateBottomButtonState(int position) {
+        if (position < 0 || position >= bgList.size()) return;
+        MailER_BgImage item = bgList.get(position);
+        String bgKey = item.getImage_url() != null && !item.getImage_url().isEmpty() ? item.getImage_url() : item.getThumb_url();
+        boolean isLocked = item.isPremium() && !unlockedBackgrounds.contains(bgKey) && !com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(this, bgKey) && com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isProOpenPopupEnabled(this, false);
+        if (isLocked) {
+            if (tvEditText != null) tvEditText.setText("Watch Ad to Unlock");
+            if (ivEditIcon != null) ivEditIcon.setImageResource(R.drawable.spawner_ic_lock_white);
+        } else {
+            if (tvEditText != null) tvEditText.setText("Use Background");
+            if (ivEditIcon != null) ivEditIcon.setImageResource(R.drawable.spawner_ic_edit_white);
+        }
+    }
+
+    private long lastBgUnlockClickTime = 0;
+
+    private void promptUnlockBackground(MailER_BgImage item, int position) {
+        if (item == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastBgUnlockClickTime < 400) {
+            android.util.Log.d("PreviewActivity", "⚠️ Ignored rapid click on locked background");
+            return;
+        }
+        lastBgUnlockClickTime = now;
+        String bgKey = item.getImage_url() != null && !item.getImage_url().isEmpty() ? item.getImage_url() : item.getThumb_url();
+        if (unlockedBackgrounds.contains(bgKey) || com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(this, bgKey)) {
+            updateBottomButtonState(position);
+            return;
+        }
+
+        com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils.getInstance().rewardDialog(this, "Watch Ad to Unlock", "Watch a short ad to view and use this premium background", materialDialog -> {
+            if (materialDialog != null && materialDialog.isShowing()) {
+                materialDialog.dismiss();
+            }
+            String pAdType = preferenceClass.getDataType("background_premium_ad_type", preferenceClass.getDataType("PremiumAdType", "reward"));
+            String customRwId = preferenceClass.getAdsId("background_reward_ad_id");
+            if (pAdType != null && pAdType.equalsIgnoreCase("Reward")) {
+                com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.showRewardVideoAd(MailER_BackgroundPreviewActivity.this, customRwId, new com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                    @Override
+                    public void onRewardEarned() {
+                        unlockBackgroundSuccess(item, position);
+                    }
+
+                    @Override
+                    public void onRewardSkipped() {
+                        Toast.makeText(MailER_BackgroundPreviewActivity.this, "Watch complete ad to unlock this background", Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } else {
+                MyApplication.showInterstitialAdWithOutCount(MailER_BackgroundPreviewActivity.this, () -> {
+                    unlockBackgroundSuccess(item, position);
+                });
+            }
+        }, materialDialog -> {
+            if (materialDialog != null && materialDialog.isShowing()) {
+                materialDialog.dismiss();
+            }
+        });
+    }
+
+    private void unlockBackgroundSuccess(MailER_BgImage item, int position) {
+        String bgKey = item.getImage_url() != null && !item.getImage_url().isEmpty() ? item.getImage_url() : item.getThumb_url();
+        if (bgKey != null) {
+            unlockedBackgrounds.add(bgKey);
+            com.festival.flyer.postermaker.utils.MailER_PreferenceClass.addUnlockedBackground(this, bgKey);
+        }
+        com.festival.flyer.postermaker.utils.MailER_ConfettiView.show(MailER_BackgroundPreviewActivity.this);
+        Toast.makeText(MailER_BackgroundPreviewActivity.this, "Background Unlocked for 24 Hours!", Toast.LENGTH_SHORT).show();
+        if (adapter != null) {
+            adapter.notifyItemChanged(position);
+        }
+        updateBottomButtonState(viewPager2.getCurrentItem());
+    }
+
     private void setupPreviewNativeAd() {
         CardView cardNativeAd = findViewById(R.id.card_native_ad);
         RelativeLayout nativeAdContainer = findViewById(R.id.native_ad_container);
@@ -245,8 +337,8 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
 
         boolean isNativeEnabled = true;
         String customAdId = "";
-        String adType = "compact"; // Default: Compact Native Ad (height 100dp)
-        int customHeightDp = 100;
+        String adType = "medium"; // Default: Medium Native Ad with MediaView (height ~180dp)
+        int customHeightDp = 180;
 
         try {
             FirebaseRemoteConfig rc = FirebaseRemoteConfig.getInstance();
@@ -357,9 +449,11 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
             return;
         }
 
+        String bgKey = bg.getImage_url() != null && !bg.getImage_url().isEmpty() ? bg.getImage_url() : bg.getThumb_url();
         if (bg.isPremium()) {
-            boolean isPremiumAdEnabled = preferenceClass.getBoolean("background_premium_ad_enabled", preferenceClass.getBoolean("premium_ad_enabled", true));
-            if (!isPremiumAdEnabled) {
+            boolean isPremiumAdEnabled = MailER_PreferenceClass.isProEditPopupEnabled(this, false);
+            if (!isPremiumAdEnabled || (bgKey != null && (unlockedEditBackgrounds.contains(bgKey) || MailER_PreferenceClass.isBackgroundEditUnlocked(this, bgKey)))) {
+                isRewarded = true;
                 downloadAndOpen(bg.getImage_url());
                 return;
             }
@@ -370,16 +464,31 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                 String pAdType = preferenceClass.getDataType("background_premium_ad_type", preferenceClass.getDataType("PremiumAdType", "reward"));
                 String customRwId = preferenceClass.getAdsId("background_reward_ad_id");
                 if (pAdType != null && pAdType.equalsIgnoreCase("Reward")) {
-                    MailER_RewardVideoManager.showRewardVideoAd(MailER_BackgroundPreviewActivity.this, customRwId, new MailER_InterstitialAdManager.OnRewardAdLoadInterface() {
+                    MailER_RewardVideoManager.showRewardVideoAd(MailER_BackgroundPreviewActivity.this, customRwId, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
                         @Override
-                        public void onAdClose() {
+                        public void onRewardEarned() {
+                            if (bgKey != null) {
+                                unlockedEditBackgrounds.add(bgKey);
+                                MailER_PreferenceClass.addUnlockedEditBackground(MailER_BackgroundPreviewActivity.this, bgKey);
+                            }
                             isRewarded = true;
+                            Toast.makeText(MailER_BackgroundPreviewActivity.this, "Background Edit Unlocked for 24 Hours!", Toast.LENGTH_SHORT).show();
                             downloadAndOpen(bg.getImage_url());
+                        }
+
+                        @Override
+                        public void onRewardSkipped() {
+                            Toast.makeText(MailER_BackgroundPreviewActivity.this, "Watch complete ad to use this background", Toast.LENGTH_SHORT).show();
                         }
                     });
                 } else {
                     MyApplication.showInterstitialAdWithOutCount(MailER_BackgroundPreviewActivity.this, () -> {
+                        if (bgKey != null) {
+                            unlockedEditBackgrounds.add(bgKey);
+                            MailER_PreferenceClass.addUnlockedEditBackground(MailER_BackgroundPreviewActivity.this, bgKey);
+                        }
                         isRewarded = true;
+                        Toast.makeText(MailER_BackgroundPreviewActivity.this, "Background Edit Unlocked for 24 Hours!", Toast.LENGTH_SHORT).show();
                         downloadAndOpen(bg.getImage_url());
                     });
                 }
@@ -390,6 +499,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
             });
             return;
         } else {
+            isRewarded = false;
             downloadAndOpen(bg.getImage_url());
         }
     }
@@ -405,7 +515,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
             } else {
                 pbEditLoading.setVisibility(View.GONE);
                 ivEditIcon.setVisibility(View.VISIBLE);
-                tvEditText.setText("Use Background");
+                updateBottomButtonState(viewPager2 != null ? viewPager2.getCurrentItem() : selectedPosition);
                 btnEditBottom.setEnabled(true);
             }
         }
@@ -439,7 +549,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                 setLoadingState(false);
                 Toast.makeText(MailER_BackgroundPreviewActivity.this, "Something went wrong!!!", Toast.LENGTH_SHORT).show();
             }
-        }).execute();
+        }).executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
     }
 
     private void setResultAndFinish(String localPath) {
@@ -511,6 +621,10 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         tempBgList = null;
+        try {
+            MailER_NativeAdUtil.destroyNativeAd(findViewById(R.id.native_ad_container));
+            MailER_LoadAds.destroyExistingBannerView(findViewById(R.id.native_ad_container));
+        } catch (Exception ignored) {}
         ShimmerFrameLayout nativeShimmerContainer = findViewById(R.id.native_shimmer_container);
         if (nativeShimmerContainer != null) {
             nativeShimmerContainer.stopShimmer();
@@ -596,17 +710,64 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                 });
             }
 
+            String bgKey = item.getImage_url() != null && !item.getImage_url().isEmpty() ? item.getImage_url() : item.getThumb_url();
+            boolean isLocked = item.isPremium() && !unlockedBackgrounds.contains(bgKey) && !com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(MailER_BackgroundPreviewActivity.this, bgKey) && com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isProOpenPopupEnabled(MailER_BackgroundPreviewActivity.this, false);
+
+            if (isLocked) {
+                if (holder.layoutFrostedLock != null) {
+                    holder.layoutFrostedLock.setVisibility(View.VISIBLE);
+                    holder.layoutFrostedLock.setOnClickListener(v -> promptUnlockBackground(item, position));
+                }
+                if (holder.cardBg != null) {
+                    holder.cardBg.setOnClickListener(v -> promptUnlockBackground(item, position));
+                }
+                if (holder.ivLockShackle != null) {
+                    com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.startLockAnimation(holder.ivLockShackle);
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    holder.ivBg.setRenderEffect(android.graphics.RenderEffect.createBlurEffect(4f, 4f, android.graphics.Shader.TileMode.CLAMP));
+                }
+            } else {
+                if (holder.layoutFrostedLock != null) {
+                    holder.layoutFrostedLock.setVisibility(View.GONE);
+                    holder.layoutFrostedLock.setOnClickListener(null);
+                }
+                if (holder.cardBg != null) {
+                    holder.cardBg.setOnClickListener(null);
+                }
+                if (holder.ivLockShackle != null) {
+                    com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.ivLockShackle);
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    holder.ivBg.setRenderEffect(null);
+                }
+            }
+
             // Initially hide badges while background image is loading
             holder.ivLock.setVisibility(View.GONE);
             holder.ivLike.setVisibility(View.GONE);
 
-            // Load Background Image
+            // Load Background Image with blur if locked
             holder.pbLoading.setVisibility(View.VISIBLE);
             String imageUrl = item.getImage_url() != null && !item.getImage_url().isEmpty() ? item.getImage_url() : item.getThumb_url();
-            Glide.with(MailER_BackgroundPreviewActivity.this)
+            com.bumptech.glide.RequestBuilder<Drawable> bgReq = Glide.with(MailER_BackgroundPreviewActivity.this)
                     .load(imageUrl)
-                    .diskCacheStrategy(DiskCacheStrategy.ALL)
-                    .listener(new RequestListener<Drawable>() {
+                    .diskCacheStrategy(DiskCacheStrategy.ALL);
+
+            if (isLocked) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    bgReq = bgReq.fitCenter();
+                } else {
+                    bgReq = bgReq.transform(
+                            new com.bumptech.glide.load.resource.bitmap.FitCenter(),
+                            new com.festival.flyer.postermaker.utils.MailER_BlurTransformation(4, 1)
+                    );
+                }
+            } else {
+                bgReq = bgReq.fitCenter();
+            }
+
+            bgReq.listener(new RequestListener<Drawable>() {
                         @Override
                         public boolean onLoadFailed(@Nullable GlideException e, Object model, Target<Drawable> target, boolean isFirstResource) {
                             holder.pbLoading.setVisibility(View.GONE);
@@ -617,7 +778,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                         public boolean onResourceReady(Drawable resource, Object model, Target<Drawable> target, DataSource dataSource, boolean isFirstResource) {
                             holder.pbLoading.setVisibility(View.GONE);
                             holder.ivLike.setVisibility(View.VISIBLE);
-                            holder.ivLock.setVisibility(item.isPremium() ? View.VISIBLE : View.GONE);
+                            holder.ivLock.setVisibility(isLocked ? View.VISIBLE : View.GONE);
                             if (resource != null && resource.getIntrinsicWidth() > 0 && resource.getIntrinsicHeight() > 0) {
                                 float realRatio = (float) resource.getIntrinsicWidth() / (float) resource.getIntrinsicHeight();
                                 int w = viewPager2 != null && viewPager2.getWidth() > 0 ? viewPager2.getWidth() : holder.itemView.getWidth();
@@ -636,12 +797,15 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                 likeManager.toggleLike(bgUrl, item.isPremium());
                 holder.ivLike.setImageResource(likeManager.isLiked(bgUrl) ? R.drawable.spawner_ic_heart_filled : R.drawable.spawner_ic_heart_outline);
             });
+        }
 
-            // Edit is only triggered via bottom "Use Background" button
-            holder.ivBg.setOnClickListener(null);
-            holder.ivBg.setClickable(false);
-            holder.cardBg.setOnClickListener(null);
-            holder.cardBg.setClickable(false);
+        @Override
+        public void onViewRecycled(@NonNull ViewHolder holder) {
+            super.onViewRecycled(holder);
+            com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.ivLockShackle);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                holder.ivBg.setRenderEffect(null);
+            }
         }
 
         @Override
@@ -650,8 +814,9 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         }
 
         class ViewHolder extends RecyclerView.ViewHolder {
-            final ImageView ivBg, ivLike;
-            final TextView ivLock;
+            final ImageView ivBg, ivLike, ivLockShackle, ivLockBody;
+            final TextView ivLock, tvUnlockHint;
+            final View layoutFrostedLock;
             final ProgressBar pbLoading;
             final CardView cardBg;
 
@@ -660,6 +825,10 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
                 ivBg = itemView.findViewById(R.id.iv_bg);
                 ivLike = itemView.findViewById(R.id.iv_like);
                 ivLock = itemView.findViewById(R.id.iv_lock);
+                ivLockShackle = itemView.findViewById(R.id.iv_lock_shackle);
+                ivLockBody = itemView.findViewById(R.id.iv_lock_body);
+                tvUnlockHint = itemView.findViewById(R.id.tv_unlock_hint);
+                layoutFrostedLock = itemView.findViewById(R.id.layout_frosted_lock);
                 pbLoading = itemView.findViewById(R.id.pb_bg_loading);
                 cardBg = itemView.findViewById(R.id.card_bg);
             }

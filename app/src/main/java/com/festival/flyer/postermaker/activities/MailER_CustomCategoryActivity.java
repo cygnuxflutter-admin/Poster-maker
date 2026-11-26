@@ -113,8 +113,15 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
         }
 
         View proToggle = findViewById(R.id.ll_pro_toggle);
+        com.facebook.shimmer.ShimmerFrameLayout shimmerPro = findViewById(R.id.shimmer_pro_toggle);
+        if (shimmerPro != null) {
+            shimmerPro.startShimmer();
+        }
         if (proToggle != null) {
             proToggle.setOnClickListener(v -> {
+                v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).withEndAction(() -> {
+                    v.animate().scaleX(1.0f).scaleY(1.0f).setDuration(120).start();
+                }).start();
                 isProModeActive = !isProModeActive;
                 if (isProModeActive) {
                     proToggle.setBackgroundTintList(android.content.res.ColorStateList.valueOf(android.graphics.Color.parseColor("#FFD700")));
@@ -149,8 +156,21 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        com.facebook.shimmer.ShimmerFrameLayout shimmerPro = findViewById(R.id.shimmer_pro_toggle);
+        if (shimmerPro != null && !shimmerPro.isShimmerStarted()) {
+            shimmerPro.startShimmer();
+        }
         if (allCategoriesRawList != null && allCategoriesRawList.length() > 0) {
             dismissMaterialDialog();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        com.facebook.shimmer.ShimmerFrameLayout shimmerPro = findViewById(R.id.shimmer_pro_toggle);
+        if (shimmerPro != null) {
+            shimmerPro.stopShimmer();
         }
     }
 

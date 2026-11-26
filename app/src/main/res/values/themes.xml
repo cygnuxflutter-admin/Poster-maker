@@ -22,6 +22,12 @@
     <style name="UCropTheme" parent="Theme.AppCompat.Light.NoActionBar">
     </style>
 
+    <style name="Theme.AppLoading" parent="Theme.PosterMaker">
+        <item name="android:windowBackground">#FAFAFC</item>
+        <item name="android:statusBarColor" tools:targetApi="l">#FAFAFC</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+    </style>
+
 <!--    <style name="Theme.FestivalApp" parent="Theme.MaterialComponents.DayNight.NoActionBar">-->
 <!--        &lt;!&ndash; Primary brand color. &ndash;&gt;-->
 <!--        <item name="colorPrimary">@color/primary_color</item>-->

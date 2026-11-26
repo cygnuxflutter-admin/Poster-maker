@@ -1,0 +1,206 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F8F9FD"
+    android:fitsSystemWindows="true">
+
+    <!-- Top App Bar & Search Container -->
+    <LinearLayout
+        android:id="@+id/top_search_bar_container"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="@color/white"
+        android:elevation="@dimen/_2sdp"
+        android:paddingBottom="@dimen/_8sdp">
+
+        <!-- Search Input Row -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/_46sdp"
+            android:paddingHorizontal="@dimen/_8sdp"
+            android:layout_marginTop="@dimen/_4sdp">
+
+            <!-- Back Button -->
+            <ImageView
+                android:id="@+id/ic_back"
+                android:layout_width="@dimen/_40sdp"
+                android:layout_height="@dimen/_40sdp"
+                android:layout_alignParentStart="true"
+                android:layout_centerVertical="true"
+                android:padding="@dimen/_10sdp"
+                android:src="@drawable/spawner_ic_chevron_left_new"
+                app:tint="#381079"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <!-- Search Input Box -->
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/_38sdp"
+                android:layout_toEndOf="@id/ic_back"
+                android:layout_centerVertical="true"
+                android:layout_marginEnd="@dimen/_8sdp"
+                android:background="@drawable/spawner_bg_search_input"
+                android:paddingHorizontal="@dimen/_10sdp">
+
+                <ImageView
+                    android:id="@+id/iv_search_icon"
+                    android:layout_width="@dimen/_18sdp"
+                    android:layout_height="@dimen/_18sdp"
+                    android:layout_alignParentStart="true"
+                    android:layout_centerVertical="true"
+                    android:src="@drawable/spawner_ic_search"
+                    app:tint="#7B2FF7" />
+
+                <EditText
+                    android:id="@+id/et_search"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:layout_toEndOf="@id/iv_search_icon"
+                    android:layout_toStartOf="@+id/ic_clear_search"
+                    android:layout_marginStart="@dimen/_8sdp"
+                    android:layout_marginEnd="@dimen/_4sdp"
+                    android:background="@null"
+                    android:hint="Search templates, backgrounds..."
+                    android:textColorHint="#9E9E9E"
+                    android:textColor="#1F1F1F"
+                    android:textSize="@dimen/_12ssp"
+                    android:fontFamily="@font/spawner_visbyroundcf_medium"
+                    android:imeOptions="actionSearch"
+                    android:inputType="text"
+                    android:singleLine="true" />
+
+                <ImageView
+                    android:id="@+id/ic_clear_search"
+                    android:layout_width="@dimen/_24sdp"
+                    android:layout_height="@dimen/_24sdp"
+                    android:layout_alignParentEnd="true"
+                    android:layout_centerVertical="true"
+                    android:padding="@dimen/_5sdp"
+                    android:src="@drawable/spawner_ic_close"
+                    app:tint="#757575"
+                    android:visibility="gone"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    android:clickable="true"
+                    android:focusable="true" />
+
+            </RelativeLayout>
+        </RelativeLayout>
+
+        <!-- Filter Tabs (All, Templates, Backgrounds) - Spanning Full Width (No Dead Space) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_6sdp"
+            android:layout_marginHorizontal="@dimen/_10sdp"
+            android:orientation="horizontal"
+            android:weightSum="3">
+
+            <!-- Tab All (Default selected) -->
+            <TextView
+                android:id="@+id/chip_all"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.8"
+                android:text="All"
+                android:gravity="center"
+                android:textColor="@color/white"
+                android:textSize="@dimen/_11ssp"
+                android:fontFamily="@font/spawner_visbyroundcf_bold"
+                android:background="@drawable/spawner_bg_filter_chip_selected"
+                android:paddingVertical="@dimen/_7sdp"
+                android:layout_marginEnd="@dimen/_5sdp"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <!-- Tab Templates -->
+            <TextView
+                android:id="@+id/chip_templates"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.1"
+                android:text="🎨 Templates"
+                android:gravity="center"
+                android:textColor="#666666"
+                android:textSize="@dimen/_11ssp"
+                android:fontFamily="@font/spawner_visbyroundcf_bold"
+                android:background="@drawable/spawner_bg_filter_chip_unselected"
+                android:paddingVertical="@dimen/_7sdp"
+                android:layout_marginEnd="@dimen/_5sdp"
+                android:clickable="true"
+                android:focusable="true" />
+
+            <!-- Tab Backgrounds -->
+            <TextView
+                android:id="@+id/chip_backgrounds"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.1"
+                android:text="🖼️ Backgrounds"
+                android:gravity="center"
+                android:textColor="#666666"
+                android:textSize="@dimen/_11ssp"
+                android:fontFamily="@font/spawner_visbyroundcf_bold"
+                android:background="@drawable/spawner_bg_filter_chip_unselected"
+                android:paddingVertical="@dimen/_7sdp"
+                android:clickable="true"
+                android:focusable="true" />
+
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Search Results RecyclerView -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_search_results"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_below="@id/top_search_bar_container"
+        android:clipToPadding="false"
+        android:paddingTop="@dimen/_8sdp"
+        android:paddingBottom="@dimen/_24sdp" />
+
+    <!-- Empty State View -->
+    <LinearLayout
+        android:id="@+id/ll_empty_state"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_centerInParent="true"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:padding="@dimen/_20sdp"
+        android:visibility="gone">
+
+        <ImageView
+            android:layout_width="@dimen/_64sdp"
+            android:layout_height="@dimen/_64sdp"
+            android:src="@drawable/spawner_ic_search"
+            app:tint="#D1D5DB" />
+
+        <TextView
+            android:id="@+id/tv_empty_title"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_12sdp"
+            android:text="No categories found"
+            android:textColor="#374151"
+            android:textSize="@dimen/_14ssp"
+            android:fontFamily="@font/spawner_visbyroundcf_bold" />
+
+        <TextView
+            android:id="@+id/tv_empty_subtitle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/_4sdp"
+            android:text="Try searching for Birthday, Festival, Sale..."
+            android:textColor="#9CA3AF"
+            android:textSize="@dimen/_10ssp"
+            android:gravity="center"
+            android:fontFamily="@font/spawner_visbyroundcf_medium" />
+
+    </LinearLayout>
+
+</RelativeLayout>

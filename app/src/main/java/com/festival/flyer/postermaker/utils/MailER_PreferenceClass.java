@@ -12,20 +12,28 @@ public class MailER_PreferenceClass {
     private final String IS_FIRST_TIME_LAUNCH = "IsFirstTimeLaunch";
     private final SharedPreferences prefs;
 
-    // Fallback Ad IDs — used ONLY when Firebase has never loaded successfully
+    // Fallback Ad IDs â€” used ONLY when Firebase has never loaded successfully
     private static final Map<String, String> FALLBACK_AD_IDS = new HashMap<>();
     static {
         FALLBACK_AD_IDS.put("AppOpenID", "ca-app-pub-5706123402805812/2933969658");
+        FALLBACK_AD_IDS.put("ForegroundAppOpenID", "ca-app-pub-5706123402805812/2933969658");
         FALLBACK_AD_IDS.put("BannerAdunitID", "ca-app-pub-5706123402805812/4821766396");
+        FALLBACK_AD_IDS.put("HomeBannerAdunitID", "ca-app-pub-5706123402805812/4821766396");
         FALLBACK_AD_IDS.put("CollapsibleBannerID", "ca-app-pub-5706123402805812/2657127464");
         FALLBACK_AD_IDS.put("interstitalAdunitID", "ca-app-pub-5706123402805812/1594372797");
         FALLBACK_AD_IDS.put("InterstitalAdunitID", "ca-app-pub-5706123402805812/1594372797");
+        FALLBACK_AD_IDS.put("interstitial_ad_id", "ca-app-pub-5706123402805812/1594372797");
+        FALLBACK_AD_IDS.put("OnboardingInterAdID", "ca-app-pub-5706123402805812/1594372797");
         FALLBACK_AD_IDS.put("NativeUnitID", "ca-app-pub-5706123402805812/8186296336");
         FALLBACK_AD_IDS.put("RewardVideoUnitID", "ca-app-pub-5706123402805812/6490071289");
         FALLBACK_AD_IDS.put("google_Rw_ID", "ca-app-pub-5706123402805812/6490071289");
         FALLBACK_AD_IDS.put("editor_reward_ad_id", "ca-app-pub-5706123402805812/6490071289");
         FALLBACK_AD_IDS.put("editor_download_ad_id", "ca-app-pub-5706123402805812/6490071289");
         FALLBACK_AD_IDS.put("editor_undo_redo_ad_id", "ca-app-pub-5706123402805812/6490071289");
+        FALLBACK_AD_IDS.put("templates_reward_ad_id", "ca-app-pub-5706123402805812/6490071289");
+        FALLBACK_AD_IDS.put("background_reward_ad_id", "ca-app-pub-5706123402805812/6490071289");
+        FALLBACK_AD_IDS.put("premium_reward_ad_id", "ca-app-pub-5706123402805812/6490071289");
+        FALLBACK_AD_IDS.put("branding_reward_ad_id", "ca-app-pub-5706123402805812/6490071289");
     }
 
     public static String resolveUserSpecificJson(String rawJson, String acquisitionType) {
@@ -248,6 +256,178 @@ public class MailER_PreferenceClass {
         return pref.getBoolean("banner_show_shimmer_on_fail", true);
     }
 
+    public static boolean isProOpenPopupEnabled(Context context, boolean isTemplate) {
+        if (context == null) return true;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                if (rc.getValue("pro_open_popup_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("pro_open_popup_enabled");
+                }
+                if (rc.getValue("pro_preview_popup_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("pro_preview_popup_enabled");
+                }
+                if (rc.getValue("preview_lock_dialog_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("preview_lock_dialog_enabled");
+                }
+                if (rc.getValue("premium_preview_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("premium_preview_ad_enabled");
+                }
+
+                String specificKey = isTemplate ? "templates_open_popup_enabled" : "background_open_popup_enabled";
+                if (rc.getValue(specificKey).getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean(specificKey);
+                }
+
+                String masterJson = getMasterConfigJson(rc, context);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("pro_open_popup_enabled")) {
+                        return root.optBoolean("pro_open_popup_enabled", true);
+                    }
+                    if (root.has("pro_preview_popup_enabled")) {
+                        return root.optBoolean("pro_preview_popup_enabled", true);
+                    }
+                    if (root.has("preview_lock_dialog_enabled")) {
+                        return root.optBoolean("preview_lock_dialog_enabled", true);
+                    }
+                    if (root.has("premium_preview_ad_enabled")) {
+                        return root.optBoolean("premium_preview_ad_enabled", true);
+                    }
+                    org.json.JSONObject pc = root.optJSONObject("premium_config");
+                    if (isTemplate) {
+                        org.json.JSONObject tObj = root.optJSONObject("templates_premium");
+                        if (tObj == null && pc != null) tObj = pc.optJSONObject("templates");
+                        if (tObj == null) tObj = root.optJSONObject("templates");
+                        if (tObj != null) {
+                            if (tObj.has("open_popup_enabled")) return tObj.optBoolean("open_popup_enabled", true);
+                            if (tObj.has("preview_popup_enabled")) return tObj.optBoolean("preview_popup_enabled", true);
+                        }
+                    } else {
+                        org.json.JSONObject bObj = root.optJSONObject("background_premium");
+                        if (bObj == null && pc != null) bObj = pc.optJSONObject("background");
+                        if (bObj == null && pc != null) bObj = pc.optJSONObject("backgrounds");
+                        if (bObj == null) bObj = root.optJSONObject("background");
+                        if (bObj == null) bObj = root.optJSONObject("backgrounds");
+                        if (bObj != null) {
+                            if (bObj.has("open_popup_enabled")) return bObj.optBoolean("open_popup_enabled", true);
+                            if (bObj.has("preview_popup_enabled")) return bObj.optBoolean("preview_popup_enabled", true);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+        if (pref.prefs.contains("pro_open_popup_enabled")) {
+            return pref.getBoolean("pro_open_popup_enabled", true);
+        }
+        if (pref.prefs.contains("pro_preview_popup_enabled")) {
+            return pref.getBoolean("pro_preview_popup_enabled", true);
+        }
+        if (pref.prefs.contains("preview_lock_dialog_enabled")) {
+            return pref.getBoolean("preview_lock_dialog_enabled", true);
+        }
+        if (pref.prefs.contains("premium_preview_ad_enabled")) {
+            return pref.getBoolean("premium_preview_ad_enabled", true);
+        }
+        return pref.getBoolean(isTemplate ? "templates_open_popup_enabled" : "background_open_popup_enabled", true);
+    }
+
+    public static boolean isProPreviewPopupEnabled(Context context, boolean isTemplate) {
+        return isProOpenPopupEnabled(context, isTemplate);
+    }
+
+    public static boolean isProEditPopupEnabled(Context context, boolean isTemplate) {
+        if (context == null) return true;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                if (rc.getValue("pro_edit_popup_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("pro_edit_popup_enabled");
+                }
+                String specificKey = isTemplate ? "templates_premium_ad_enabled" : "background_premium_ad_enabled";
+                if (rc.getValue(specificKey).getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean(specificKey);
+                }
+                if (rc.getValue("premium_ad_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("premium_ad_enabled");
+                }
+
+                String masterJson = getMasterConfigJson(rc, context);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("pro_edit_popup_enabled")) {
+                        return root.optBoolean("pro_edit_popup_enabled", true);
+                    }
+                    org.json.JSONObject pc = root.optJSONObject("premium_config");
+                    if (isTemplate) {
+                        org.json.JSONObject tObj = root.optJSONObject("templates_premium");
+                        if (tObj == null && pc != null) tObj = pc.optJSONObject("templates");
+                        if (tObj == null) tObj = root.optJSONObject("templates");
+                        if (tObj != null) {
+                            if (tObj.has("edit_popup_enabled")) return tObj.optBoolean("edit_popup_enabled", true);
+                            if (tObj.has("ad_enabled")) return tObj.optBoolean("ad_enabled", true);
+                        }
+                    } else {
+                        org.json.JSONObject bObj = root.optJSONObject("background_premium");
+                        if (bObj == null && pc != null) bObj = pc.optJSONObject("background");
+                        if (bObj == null && pc != null) bObj = pc.optJSONObject("backgrounds");
+                        if (bObj == null) bObj = root.optJSONObject("background");
+                        if (bObj == null) bObj = root.optJSONObject("backgrounds");
+                        if (bObj != null) {
+                            if (bObj.has("edit_popup_enabled")) return bObj.optBoolean("edit_popup_enabled", true);
+                            if (bObj.has("ad_enabled")) return bObj.optBoolean("ad_enabled", true);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+        if (pref.prefs.contains("pro_edit_popup_enabled")) {
+            return pref.getBoolean("pro_edit_popup_enabled", true);
+        }
+        return pref.getBoolean(isTemplate ? "templates_premium_ad_enabled" : "background_premium_ad_enabled", true);
+    }
+
+        public static boolean isRatingDialogEnabled(Context context) {
+        if (context == null) return true;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                if (rc.getValue("rating_dialog_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("rating_dialog_enabled");
+                }
+                if (rc.getValue("show_rating_dialog").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("show_rating_dialog");
+                }
+                if (rc.getValue("rating_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    return rc.getBoolean("rating_enabled");
+                }
+
+                String masterJson = getMasterConfigJson(rc, context);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("rating_dialog_enabled")) {
+                        return root.optBoolean("rating_dialog_enabled", true);
+                    }
+                    if (root.has("show_rating_dialog")) {
+                        return root.optBoolean("show_rating_dialog", true);
+                    }
+                    if (root.has("rating_enabled")) {
+                        return root.optBoolean("rating_enabled", true);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            android.util.Log.e("RatingConfig", "Error reading rating switch: " + e.getMessage());
+        }
+
+        MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+        return pref.getBoolean("rating_dialog_enabled", true);
+    }
+
     public static boolean isNativeShimmerOnFail(Context context) {
         if (context == null) return true;
         try {
@@ -330,17 +510,60 @@ public class MailER_PreferenceClass {
         return pref.getBoolean("native_show_shimmer_on_fail", true);
     }
 
+    public static boolean isAdBlockerDetectionEnabled(Context context) {
+        return com.festival.flyer.postermaker.utils.MailER_AdBlockerDetector.isDetectionEnabled(context);
+    }
+
+    public static boolean isDialogShimmerOnFail(Context context) {
+        if (context == null) return false;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = getMasterConfigJson(rc);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("dialog_show_shimmer_on_fail")) {
+                        return root.optBoolean("dialog_show_shimmer_on_fail", false);
+                    }
+                    if (root.has("dialog_native_show_shimmer_on_fail")) {
+                        return root.optBoolean("dialog_native_show_shimmer_on_fail", false);
+                    }
+                    if (root.has("dialog_shimmer_on_fail")) {
+                        return root.optBoolean("dialog_shimmer_on_fail", false);
+                    }
+                    if (root.has("popup_show_shimmer_on_fail")) {
+                        return root.optBoolean("popup_show_shimmer_on_fail", false);
+                    }
+                }
+                if (rc.getKeysByPrefix("").contains("dialog_show_shimmer_on_fail")) {
+                    return rc.getBoolean("dialog_show_shimmer_on_fail");
+                }
+                if (rc.getKeysByPrefix("").contains("dialog_native_show_shimmer_on_fail")) {
+                    return rc.getBoolean("dialog_native_show_shimmer_on_fail");
+                }
+            }
+        } catch (Exception ignored) {}
+        MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+        if (pref.prefs.contains("dialog_show_shimmer_on_fail")) {
+            return pref.getBoolean("dialog_show_shimmer_on_fail", false);
+        }
+        if (pref.prefs.contains("dialog_native_show_shimmer_on_fail")) {
+            return pref.getBoolean("dialog_native_show_shimmer_on_fail", false);
+        }
+        return false;
+    }
+
     public static String getSafeAdUnitId(String requestedId, String type) {
         if (com.festival.flyer.postermaker.BuildConfig.DEBUG) {
             if (type != null) {
                 String t = type.toLowerCase();
                 if (t.contains("appopen")) return "ca-app-pub-3940256099942544/9257395921";
                 if (t.contains("inter")) return "ca-app-pub-3940256099942544/1033173712";
-                if (t.contains("banner") || t.contains("collapsible")) return "ca-app-pub-3940256099942544/6300978111";
+                if (t.contains("reward") || t.contains("video") || t.contains("_rw_") || t.contains("rw_id")) return "ca-app-pub-3940256099942544/5224354917";
                 if (t.contains("native")) return "ca-app-pub-3940256099942544/2247696110";
-                if (t.contains("reward")) return "ca-app-pub-3940256099942544/5224354917";
+                if (t.contains("banner") || t.contains("collapsible")) return "ca-app-pub-3940256099942544/6300978111";
             }
-            return "ca-app-pub-3940256099942544/6300978111";
+            return "ca-app-pub-3940256099942544/1033173712";
         }
         return (requestedId != null) ? requestedId.trim() : "";
     }
@@ -364,6 +587,13 @@ public class MailER_PreferenceClass {
     public Boolean getRateSubmited(String type) {
         if (prefs != null) {
             return prefs.getBoolean(type, false);
+        }
+        return false;
+    }
+
+    public boolean contains(String key) {
+        if (prefs != null) {
+            return prefs.contains(key);
         }
         return false;
     }
@@ -399,7 +629,7 @@ public class MailER_PreferenceClass {
 
     /**
      * Mark that Firebase ad data has been loaded at least once.
-     * After this, fallback IDs will never be used — Firebase is in full control.
+     * After this, fallback IDs will never be used â€” Firebase is in full control.
      */
     public void setFirebaseAdsLoaded() {
         prefs.edit().putBoolean("firebase_ads_loaded", true).apply();
@@ -411,34 +641,55 @@ public class MailER_PreferenceClass {
 
     /**
      * Get Ad ID with smart fallback:
-     * - If Firebase has loaded → return Firebase value (even if empty = ad disabled)
-     * - If Firebase has NEVER loaded → return fallback ID (so ads still work on first launch / no internet)
+     * - If Firebase has loaded â†’ return Firebase value (even if empty = ad disabled)
+     * - If Firebase has NEVER loaded â†’ return fallback ID (so ads still work on first launch / no internet)
      */
     public String getAdsId(String type) {
+        if (type == null) return "";
         // Force Test Ads in Debug Mode
         if (com.festival.flyer.postermaker.BuildConfig.DEBUG) {
-            if (type.equalsIgnoreCase("interstitalAdunitID") || type.equalsIgnoreCase("InterstitalAdunitID") || type.equalsIgnoreCase("OnboardingInterAdID")) return "ca-app-pub-3940256099942544/1033173712";
-            if (type.equalsIgnoreCase("AppOpenID")) return "ca-app-pub-3940256099942544/9257395921";
-            if (type.equalsIgnoreCase("BannerAdunitID") || type.equalsIgnoreCase("CollapsibleBannerID") || type.equalsIgnoreCase("BGSelectScreen_BannerAD") || type.equalsIgnoreCase("ReadymadePoste_BannerAD") || type.equalsIgnoreCase("EditScreenBannerAD")) return "ca-app-pub-3940256099942544/6300978111";
-            if (type.equalsIgnoreCase("NativeUnitID") || type.equalsIgnoreCase("ExitDialog_NativeAD")) return "ca-app-pub-3940256099942544/2247696110";
-            if (type.equalsIgnoreCase("RewardVideoUnitID") || type.equalsIgnoreCase("google_Rw_ID") || type.equalsIgnoreCase("editor_reward_ad_id") || type.equalsIgnoreCase("editor_download_ad_id") || type.equalsIgnoreCase("editor_undo_redo_ad_id")) return "ca-app-pub-3940256099942544/5224354917";
+            String t = type.toLowerCase();
+            if (t.contains("appopen")) return "ca-app-pub-3940256099942544/9257395921";
+            if (t.contains("inter")) return "ca-app-pub-3940256099942544/1033173712";
+            if (t.contains("reward") || t.contains("video") || t.contains("_rw_") || t.contains("rw_id")) return "ca-app-pub-3940256099942544/5224354917";
+            if (t.contains("native")) return "ca-app-pub-3940256099942544/2247696110";
+            if (t.contains("banner") || t.contains("collapsible")) return "ca-app-pub-3940256099942544/6300978111";
+            return "ca-app-pub-3940256099942544/1033173712";
         }
 
         if (prefs != null) {
             String firebaseId = prefs.getString(type, "");
-            if (firebaseId != null && !firebaseId.isEmpty()) {
-                return firebaseId;
+            if (firebaseId != null && !firebaseId.trim().isEmpty()) {
+                return firebaseId.trim();
             }
-            // Firebase ID is empty/null — check if Firebase ever loaded
-            if (!isFirebaseAdsLoaded()) {
-                // Firebase never loaded — use fallback
-                String fallback = FALLBACK_AD_IDS.get(type);
-                if (fallback != null) {
-                    android.util.Log.d("[ADS_LOG]", "⚡ Using FALLBACK Ad ID for: " + type);
-                    return fallback;
-                }
+            // If Firebase ID is empty or missing, ALWAYS fall back to verified AdMob ID!
+            String fallback = FALLBACK_AD_IDS.get(type);
+            if (fallback != null && !fallback.trim().isEmpty()) {
+                android.util.Log.d("[ADS_LOG]", "⚡ Using FALLBACK Ad ID for: " + type + " -> " + fallback);
+                return fallback.trim();
             }
-            // Firebase loaded but ID is empty — ad is disabled by Firebase
+            // General format matching if specific key variant not in map
+            String lower = type.toLowerCase();
+            if (lower.contains("appopen")) {
+                String fb = FALLBACK_AD_IDS.get("AppOpenID");
+                if (fb != null) return fb;
+            }
+            if (lower.contains("inter")) {
+                String fb = FALLBACK_AD_IDS.get("InterstitalAdunitID");
+                if (fb != null) return fb;
+            }
+            if (lower.contains("reward") || lower.contains("video") || lower.contains("rw_")) {
+                String fb = FALLBACK_AD_IDS.get("RewardVideoUnitID");
+                if (fb != null) return fb;
+            }
+            if (lower.contains("native")) {
+                String fb = FALLBACK_AD_IDS.get("NativeUnitID");
+                if (fb != null) return fb;
+            }
+            if (lower.contains("banner")) {
+                String fb = FALLBACK_AD_IDS.get("BannerAdunitID");
+                if (fb != null) return fb;
+            }
             return "";
         }
         return "";
@@ -462,6 +713,19 @@ public class MailER_PreferenceClass {
 
     public int getInt(String type, int def) {
         return prefs.getInt(type, def);
+    }
+
+    public void setLong(String type, long value) {
+        if (prefs != null) {
+            prefs.edit().putLong(type, value).apply();
+        }
+    }
+
+    public long getLong(String type, long def) {
+        if (prefs != null) {
+            return prefs.getLong(type, def);
+        }
+        return def;
     }
 
     public void setFirstDate(String firstDate) {
@@ -520,5 +784,214 @@ public class MailER_PreferenceClass {
             return prefs.getString("attribution_raw_referrer", "");
         }
         return "";
+    }
+
+    public static final long UNLOCK_DURATION_MS = 24 * 60 * 60 * 1000L; // Default 24 Hours duration
+
+    public static long getUnlockDurationMs(Context context, boolean isTemplate) {
+        if (context == null) return UNLOCK_DURATION_MS;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String specMinKey = isTemplate ? "templates_unlocked_duration_minutes" : "background_unlocked_duration_minutes";
+                if (rc.getValue(specMinKey).getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    double mins = rc.getDouble(specMinKey);
+                    if (mins < 0) return -1;
+                    return (long) (mins * 60 * 1000L);
+                }
+                if (rc.getValue("unlocked_duration_minutes").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    double mins = rc.getDouble("unlocked_duration_minutes");
+                    if (mins < 0) return -1;
+                    return (long) (mins * 60 * 1000L);
+                }
+
+                String specificKey = isTemplate ? "templates_unlocked_duration_hours" : "background_unlocked_duration_hours";
+                if (rc.getValue(specificKey).getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    double hours = rc.getDouble(specificKey);
+                    if (hours < 0) return -1;
+                    return (long) (hours * 60 * 60 * 1000L);
+                }
+                if (rc.getValue("unlocked_duration_hours").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    double hours = rc.getDouble("unlocked_duration_hours");
+                    if (hours < 0) return -1;
+                    return (long) (hours * 60 * 60 * 1000L);
+                }
+
+                String masterJson = getMasterConfigJson(rc, context);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    org.json.JSONObject pObj = root.optJSONObject("premium_config");
+                    org.json.JSONObject obj = null;
+                    if (pObj != null) {
+                        obj = pObj.optJSONObject(isTemplate ? "templates" : "background");
+                        if (obj == null && !isTemplate) obj = pObj.optJSONObject("backgrounds");
+                    }
+                    if (obj == null) obj = root.optJSONObject(isTemplate ? "templates_premium" : "background_premium");
+                    if (obj == null) obj = root.optJSONObject(isTemplate ? "templates" : "background");
+                    if (obj == null && !isTemplate) obj = root.optJSONObject("backgrounds");
+
+                    if (obj != null && obj.has("unlocked_duration_minutes")) {
+                        double mins = obj.optDouble("unlocked_duration_minutes", -999);
+                        if (mins < 0) return -1;
+                        return (long) (mins * 60 * 1000L);
+                    }
+                    if (pObj != null && pObj.has("unlocked_duration_minutes")) {
+                        double mins = pObj.optDouble("unlocked_duration_minutes", -999);
+                        if (mins < 0) return -1;
+                        return (long) (mins * 60 * 1000L);
+                    }
+                    if (root.has("unlocked_duration_minutes")) {
+                        double mins = root.optDouble("unlocked_duration_minutes", -999);
+                        if (mins < 0) return -1;
+                        return (long) (mins * 60 * 1000L);
+                    }
+
+                    if (obj != null && obj.has("unlocked_duration_hours")) {
+                        double hours = obj.optDouble("unlocked_duration_hours", 24);
+                        if (hours < 0) return -1;
+                        return (long) (hours * 60 * 60 * 1000L);
+                    }
+                    if (pObj != null && pObj.has("unlocked_duration_hours")) {
+                        double hours = pObj.optDouble("unlocked_duration_hours", 24);
+                        if (hours < 0) return -1;
+                        return (long) (hours * 60 * 60 * 1000L);
+                    }
+                    if (root.has("unlocked_duration_hours")) {
+                        double hours = root.optDouble("unlocked_duration_hours", 24);
+                        if (hours < 0) return -1;
+                        return (long) (hours * 60 * 60 * 1000L);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+        int minsPref = pref.getInt(isTemplate ? "templates_unlocked_duration_minutes" : "background_unlocked_duration_minutes",
+                      pref.getInt("unlocked_duration_minutes", -999));
+        if (minsPref != -999) {
+            if (minsPref < 0) return -1;
+            return minsPref * 60 * 1000L;
+        }
+
+        long hours = pref.getInt(isTemplate ? "templates_unlocked_duration_hours" : "background_unlocked_duration_hours",
+                     pref.getInt("unlocked_duration_hours", 24));
+        if (hours < 0) return -1;
+        return hours * 60 * 60 * 1000L;
+    }
+
+    public static void addUnlockedPoster(Context context, int postId) {
+        if (context == null || postId == 0) return;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long now = System.currentTimeMillis();
+            sp.edit().putLong("poster_unlock_time_" + postId, now).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isPosterUnlocked(Context context, int postId) {
+        if (context == null || postId == 0) return false;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long unlockTime = sp.getLong("poster_unlock_time_" + postId, 0);
+            if (unlockTime > 0) {
+                long durationMs = getUnlockDurationMs(context, true);
+                if (durationMs < 0) return true; // Permanent unlock (-1)
+                if (System.currentTimeMillis() - unlockTime < durationMs) {
+                    return true;
+                } else {
+                    sp.edit().remove("poster_unlock_time_" + postId).apply();
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static void addUnlockedEditPoster(Context context, int postId) {
+        if (context == null || postId == 0) return;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long now = System.currentTimeMillis();
+            sp.edit().putLong("poster_edit_unlock_time_" + postId, now).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isPosterEditUnlocked(Context context, int postId) {
+        if (context == null || postId == 0) return false;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long unlockTime = sp.getLong("poster_edit_unlock_time_" + postId, 0);
+            if (unlockTime > 0) {
+                long durationMs = getUnlockDurationMs(context, true);
+                if (durationMs < 0) return true; // Permanent unlock (-1)
+                if (System.currentTimeMillis() - unlockTime < durationMs) {
+                    return true;
+                } else {
+                    sp.edit().remove("poster_edit_unlock_time_" + postId).apply();
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static void addUnlockedBackground(Context context, String path) {
+        if (context == null || path == null || path.trim().isEmpty()) return;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long now = System.currentTimeMillis();
+            sp.edit().putLong("bg_unlock_time_" + path.trim(), now).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isBackgroundUnlocked(Context context, String path) {
+        if (context == null || path == null || path.trim().isEmpty()) return false;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long unlockTime = sp.getLong("bg_unlock_time_" + path.trim(), 0);
+            if (unlockTime > 0) {
+                long durationMs = getUnlockDurationMs(context, false);
+                if (durationMs < 0) return true; // Permanent unlock (-1)
+                if (System.currentTimeMillis() - unlockTime < durationMs) {
+                    return true;
+                } else {
+                    sp.edit().remove("bg_unlock_time_" + path.trim()).apply();
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public static void addUnlockedEditBackground(Context context, String path) {
+        if (context == null || path == null || path.trim().isEmpty()) return;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long now = System.currentTimeMillis();
+            sp.edit().putLong("bg_edit_unlock_time_" + path.trim(), now).apply();
+        } catch (Exception ignored) {}
+    }
+
+    public static boolean isBackgroundEditUnlocked(Context context, String path) {
+        if (context == null || path == null || path.trim().isEmpty()) return false;
+        try {
+            SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context.getApplicationContext());
+            long unlockTime = sp.getLong("bg_edit_unlock_time_" + path.trim(), 0);
+            if (unlockTime > 0) {
+                long durationMs = getUnlockDurationMs(context, false);
+                if (durationMs < 0) return true; // Permanent unlock (-1)
+                if (System.currentTimeMillis() - unlockTime < durationMs) {
+                    return true;
+                } else {
+                    sp.edit().remove("bg_edit_unlock_time_" + path.trim()).apply();
+                }
+            }
+            return false;
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 }

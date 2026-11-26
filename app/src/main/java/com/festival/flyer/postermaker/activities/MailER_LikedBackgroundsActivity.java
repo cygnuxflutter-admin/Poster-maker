@@ -22,6 +22,7 @@ import com.festival.flyer.postermaker.utils.MailER_FileUtils;
 import com.festival.flyer.postermaker.utils.MailER_LikeManager;
 import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 import com.festival.flyer.postermaker.utils.MailER_NetworkUtils;
+import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
 
 import java.util.ArrayList;
 import java.util.Set;
@@ -33,12 +34,14 @@ public class MailER_LikedBackgroundsActivity extends AppCompatActivity {
     private MailER_BackgroundChildAdapter adapter;
     private ArrayList<MailER_BgImage> likedImages = new ArrayList<>();
     private MailER_LikeManager likeManager;
+    private MailER_PreferenceClass preferenceClass;
     private com.afollestad.materialdialogs.MaterialDialog progressDialog;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.spawner_activity_liked_backgrounds);
+        preferenceClass = new MailER_PreferenceClass(this);
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
@@ -51,7 +54,7 @@ public class MailER_LikedBackgroundsActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        findViewById(R.id.ic_back).setOnClickListener(v -> onBackPressed());
+        findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         rvLiked = findViewById(R.id.rv_liked);
         tvNoData = findViewById(R.id.tv_no_data);
@@ -76,32 +79,76 @@ public class MailER_LikedBackgroundsActivity extends AppCompatActivity {
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        float screenDensity = getResources().getDisplayMetrics().density;
         int screenWidth = displayMetrics.widthPixels;
-        int cellWidth = (int) (screenWidth - (42 * screenDensity)) / 2;
+        int pad = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._12sdp);
+        int cardMargin = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._4sdp);
+        int cellWidth = (screenWidth - (2 * pad) - (4 * cardMargin)) / 2;
         int cellHeight = (700 * cellWidth) / 507;
 
         adapter = new MailER_BackgroundChildAdapter(this, likedImages, cellWidth, cellHeight, (path, premium) -> {
-            if (MailER_NetworkUtils.isNetworkAvailable(this)) {
-                int pos = 0;
-                for (int i = 0; i < likedImages.size(); i++) {
-                    if (likedImages.get(i) != null && path.equals(likedImages.get(i).getImage_url())) {
-                        pos = i;
-                        break;
-                    }
-                }
-                Intent intent = new Intent(this, MailER_BackgroundPreviewActivity.class);
-                intent.putExtra("cat_name", "Favorites");
-                intent.putExtra("selected_position", pos);
-                intent.putExtra("selected_path", path);
-                MailER_BackgroundPreviewActivity.tempBgList = likedImages;
-                intent.putExtra("bg_list", likedImages);
-                startActivity(intent);
-            } else {
+            if (!MailER_NetworkUtils.isNetworkAvailable(this)) {
                 Toast.makeText(this, "Make sure you are connected to internet!!", Toast.LENGTH_SHORT).show();
+                return;
             }
+            int pos = 0;
+            for (int i = 0; i < likedImages.size(); i++) {
+                if (likedImages.get(i) != null && path.equals(likedImages.get(i).getImage_url())) {
+                    pos = i;
+                    break;
+                }
+            }
+            final int finalPos = pos;
+            boolean isAlreadyUnlocked = MailER_PreferenceClass.isBackgroundUnlocked(this, path);
+            if (premium && !isAlreadyUnlocked && MailER_PreferenceClass.isProOpenPopupEnabled(this, false)) {
+                MailER_MaterialDialogUtils.getInstance().rewardDialog(this, "Watch Ad to Unlock", "Watch a short ad to view and use this premium background", materialDialog -> {
+                    if (materialDialog != null && materialDialog.isShowing()) {
+                        materialDialog.dismiss();
+                    }
+                    String pAdType = preferenceClass.getDataType("background_premium_ad_type", preferenceClass.getDataType("PremiumAdType", "reward"));
+                    String customRwId = preferenceClass.getAdsId("background_reward_ad_id");
+                    if (pAdType != null && pAdType.equalsIgnoreCase("Reward")) {
+                        com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.showRewardVideoAd(MailER_LikedBackgroundsActivity.this, customRwId, new com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                            @Override
+                            public void onRewardEarned() {
+                                MailER_PreferenceClass.addUnlockedBackground(MailER_LikedBackgroundsActivity.this, path);
+                                openLikedBgPreview(path, finalPos, true);
+                            }
+
+                            @Override
+                            public void onRewardSkipped() {
+                                Toast.makeText(MailER_LikedBackgroundsActivity.this, "Watch complete ad to unlock this background", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    } else {
+                        MyApplication.showInterstitialAdWithOutCount(MailER_LikedBackgroundsActivity.this, () -> {
+                            MailER_PreferenceClass.addUnlockedBackground(MailER_LikedBackgroundsActivity.this, path);
+                            openLikedBgPreview(path, finalPos, true);
+                        });
+                    }
+                }, materialDialog -> {
+                    if (materialDialog != null && materialDialog.isShowing()) {
+                        materialDialog.dismiss();
+                    }
+                });
+                return;
+            }
+            com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_LikedBackgroundsActivity.this, () -> {
+                openLikedBgPreview(path, finalPos, isAlreadyUnlocked);
+            });
         });
         rvLiked.setAdapter(adapter);
+    }
+
+    private void openLikedBgPreview(String path, int pos, boolean isRewarded) {
+        Intent intent = new Intent(this, MailER_BackgroundPreviewActivity.class);
+        intent.putExtra("cat_name", "Favorites");
+        intent.putExtra("selected_position", pos);
+        intent.putExtra("selected_path", path);
+        intent.putExtra("is_initially_unlocked", isRewarded);
+        intent.putExtra("is_rewarded", false);
+        MailER_BackgroundPreviewActivity.tempBgList = likedImages;
+        intent.putExtra("bg_list", likedImages);
+        startActivity(intent);
     }
 
     private void downloadAndOpenBg(String path) {

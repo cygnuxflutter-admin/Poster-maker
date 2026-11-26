@@ -1,6 +1,7 @@
 package com.festival.flyer.postermaker.adManager;
 
 import static androidx.lifecycle.Lifecycle.Event.ON_START;
+import static androidx.lifecycle.Lifecycle.Event.ON_STOP;
 
 import android.app.Activity;
 import android.app.Application;
@@ -8,13 +9,16 @@ import android.os.Bundle;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.lifecycle.DefaultLifecycleObserver;
 import androidx.lifecycle.LifecycleObserver;
+import androidx.lifecycle.LifecycleOwner;
 import androidx.lifecycle.OnLifecycleEvent;
 import androidx.lifecycle.ProcessLifecycleOwner;
 
 import com.festival.flyer.postermaker.BuildConfig;
 import com.festival.flyer.postermaker.MyApplication;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.google.android.gms.ads.AdError;
 import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.FullScreenContentCallback;
@@ -23,24 +27,46 @@ import com.google.android.gms.ads.appopen.AppOpenAd;
 
 import java.util.Date;
 
-public class MailER_AppOpenManager implements LifecycleObserver, Application.ActivityLifecycleCallbacks {
+public class MailER_AppOpenManager implements DefaultLifecycleObserver, LifecycleObserver, Application.ActivityLifecycleCallbacks {
 
     private static final String LOG_TAG = "AppOpenManager";
     private AppOpenAd appOpenAd = null;
     private AppOpenAd.AppOpenAdLoadCallback loadCallback;
     private final MyApplication myApplication;
     private static boolean isShowingAd = false;
+
+    public static void setIsShowingAd(boolean showing) {
+        isShowingAd = showing;
+        Log.d("[ADS_LOG]", "isShowingAd updated to: " + showing);
+    }
+
+    public static boolean isShowingAd() {
+        return isShowingAd;
+    }
+
+    public static boolean isAdActivity(Activity activity) {
+        if (activity == null) return false;
+        String name = activity.getClass().getName();
+        return name.contains("AdActivity") || name.contains("com.google.android.gms.ads") || name.contains("AudienceNetworkActivity");
+    }
     private Activity currentActivity;
     private long loadTime = 0;
-    public static Integer AppOpenAdShow = 0;
+    public static Integer AppOpenAdShow = 1;
     private static MailER_PreferenceClass preferenceClass;
     private String AD_UNIT_ID1, AD_UNIT_ID2;
     private static long lastAppOpenShowTime = 0;
+    private static long lastGalleryAppOpenShowTime = 0;
     public static long lastInterstitialShowTime = 0;
     public static long lastAdClickTime = 0;
     public static long lastIntentActionTime = 0;
-    public static long APPOPEN_COOLDOWN_MS = 60000; // Default 60 sec, overridden by Firebase "splashAdTimer"
-    public static long INTERSTITIAL_CLASH_MS = 30000; // Default 30 sec, overridden by Firebase "InterAdTimer"
+    public static long APPOPEN_COOLDOWN_MS = 15000; // Default 15 sec, overridden by Remote Config JSON
+    public static long INTERSTITIAL_CLASH_MS = 10000; // Default 10 sec, overridden by Remote Config JSON
+
+    public interface OnSplashAdListener {
+        void onAdLoaded();
+        void onAdFailed();
+    }
+    public static OnSplashAdListener splashAdListener = null;
 
     public static void notifyAdClicked() {
         lastAdClickTime = System.currentTimeMillis();
@@ -62,6 +88,11 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
     }
 
     private static boolean isLoadingAd = false;
+    private static long lastLoadFailedTime = 0;
+
+    public static boolean isLoading() {
+        return isLoadingAd;
+    }
 
     /**
      * Request an ad
@@ -72,8 +103,7 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
         }
         if (MyApplication.isAdsSplash) {
             boolean isSplashEnabled = preferenceClass.getBoolean("splash_app_open_enabled", true)
-                    && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
-                    && (AppOpenAdShow == 1);
+                    && (preferenceClass.getInt("SplashAppOpen", 1) == 1);
             if (!isSplashEnabled || isAdAvailable() || isLoadingAd) {
                 return;
             }
@@ -82,36 +112,77 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
             if (!isForegroundEnabled || isAdAvailable() || isLoadingAd) {
                 return;
             }
+            // Throttle rapid repeated requests when previous attempt failed to prevent AdMob Error 3 / rate limiting
+            if (System.currentTimeMillis() - lastLoadFailedTime < 25000) {
+                Log.d("[ADS_LOG]", "⏳ AppOpen fetchAd throttled: Previous load failed " + ((System.currentTimeMillis() - lastLoadFailedTime) / 1000) + "s ago.");
+                return;
+            }
         }
         isLoadingAd = true;
+        final long loadStartTime = System.currentTimeMillis();
+        final String placement = MyApplication.isAdsSplash ? "splash_app_open" : "foreground_app_open";
 
         loadCallback = new AppOpenAd.AppOpenAdLoadCallback() {
             @Override
             public void onAdLoaded(AppOpenAd ad) {
                 isLoadingAd = false;
+                long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d("AdTracker", "AppOpen Ad (AdMob) Loaded Successfully using ID: " + AD_UNIT_ID1);
                 MailER_AppOpenManager.this.appOpenAd = ad;
                 MailER_AppOpenManager.this.loadTime = (new Date()).getTime();
+
+                MailER_AnalyticsManager.getInstance().trackAdLoaded(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null, durationMs, false);
+
+                // Real-time Ad Revenue Tracking (ILRD)
+                ad.setOnPaidEventListener(adValue -> {
+                    MailER_AnalyticsManager.getInstance().trackAdRevenue(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null, adValue);
+                });
+
+                if (MyApplication.isAdsSplash && splashAdListener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (splashAdListener != null) {
+                            splashAdListener.onAdLoaded();
+                        }
+                    });
+                }
             }
 
             @Override
             public void onAdFailedToLoad(LoadAdError loadAdError) {
                 isLoadingAd = false;
+                lastLoadFailedTime = System.currentTimeMillis();
+                long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d("AdTracker", "AppOpen Ad (AdMob) Failed to Load! Error: " + loadAdError.getMessage());
-                // fetchAdX();
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null, loadAdError, durationMs);
+                
+                if (MyApplication.isAdsSplash && splashAdListener != null) {
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (splashAdListener != null) {
+                            splashAdListener.onAdFailed();
+                        }
+                    });
+                }
             }
         };
 
-        String customForegroundId = preferenceClass.getAdsId("ForegroundAppOpenID");
-        if (customForegroundId != null && !customForegroundId.trim().isEmpty()) {
-            AD_UNIT_ID1 = customForegroundId.trim();
-        } else {
+        if (MyApplication.isAdsSplash) {
             AD_UNIT_ID1 = preferenceClass.getAdsId("AppOpenID");
+        } else {
+            String customForegroundId = preferenceClass.getAdsId("ForegroundAppOpenID");
+            if (customForegroundId != null && !customForegroundId.trim().isEmpty()) {
+                AD_UNIT_ID1 = customForegroundId.trim();
+            } else {
+                AD_UNIT_ID1 = preferenceClass.getAdsId("AppOpenID");
+            }
         }
         AD_UNIT_ID2 = preferenceClass.getAdsId("AdxAppOpenID");
 
+        AD_UNIT_ID1 = MailER_PreferenceClass.getSafeAdUnitId(AD_UNIT_ID1, "appopen");
+        AD_UNIT_ID2 = MailER_PreferenceClass.getSafeAdUnitId(AD_UNIT_ID2, "appopen");
+
         AdRequest request = getAdRequest();
         Log.d("AdTracker", "Requesting AppOpen Ad (AdMob) with Firebase ID: " + AD_UNIT_ID1);
+        MailER_AnalyticsManager.getInstance().trackAdRequest(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null);
         AppOpenAd.load(myApplication, AD_UNIT_ID1, request, AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT, loadCallback);
     }
 
@@ -147,8 +218,8 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
         if (preferenceClass == null) {
             preferenceClass = new MailER_PreferenceClass(myApplication);
         }
-        AD_UNIT_ID1 = preferenceClass.getAdsId("AppOpenID");
-        AD_UNIT_ID2 = preferenceClass.getAdsId("AdxAppOpenID");
+        AD_UNIT_ID1 = MailER_PreferenceClass.getSafeAdUnitId(preferenceClass.getAdsId("AppOpenID"), "appopen");
+        AD_UNIT_ID2 = MailER_PreferenceClass.getSafeAdUnitId(preferenceClass.getAdsId("AdxAppOpenID"), "appopen");
 
         AdRequest request = getAdRequest();
         Log.d("AdTracker", "Requesting AppOpen Ad (AdX) with Firebase ID: " + AD_UNIT_ID2);
@@ -187,9 +258,10 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
             preferenceClass = new MailER_PreferenceClass(myApplication);
         }
         boolean isForegroundEnabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
-        long cooldownSec = preferenceClass.getInt("foreground_app_open_cooldown", 60);
-        boolean suppressOnAdClick = preferenceClass.getBoolean("suppress_app_open_on_ad_click", true);
-        boolean suppressOnIntent = preferenceClass.getBoolean("suppress_app_open_on_intent", true);
+        long cooldownSec = preferenceClass.getInt("foreground_app_open_cooldown", 0);
+        boolean showOnGalleryCamera = true;
+        long galleryCooldownSec = 0;
+        boolean showOnAdClick = false;
 
         try {
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
@@ -205,29 +277,54 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
                     if (resumeObj != null) {
                         isForegroundEnabled = resumeObj.optBoolean("enabled", isForegroundEnabled);
                         cooldownSec = resumeObj.optLong("cooldown_seconds", cooldownSec);
-                        if (resumeObj.has("suppress_on_ad_click")) {
-                            suppressOnAdClick = resumeObj.optBoolean("suppress_on_ad_click", true);
-                        } else if (resumeObj.has("suppress_app_open_on_ad_click")) {
-                            suppressOnAdClick = resumeObj.optBoolean("suppress_app_open_on_ad_click", true);
-                        }
-                        if (resumeObj.has("suppress_on_intent")) {
-                            suppressOnIntent = resumeObj.optBoolean("suppress_on_intent", true);
+
+                        // 1. Gallery/Camera switch & cooldown
+                        if (resumeObj.has("show_on_gallery_camera")) {
+                            showOnGalleryCamera = resumeObj.optBoolean("show_on_gallery_camera", true);
+                        } else if (resumeObj.has("suppress_on_intent")) {
+                            showOnGalleryCamera = !resumeObj.optBoolean("suppress_on_intent", false);
                         } else if (resumeObj.has("suppress_app_open_on_intent")) {
-                            suppressOnIntent = resumeObj.optBoolean("suppress_app_open_on_intent", true);
+                            showOnGalleryCamera = !resumeObj.optBoolean("suppress_app_open_on_intent", false);
+                        }
+                        if (resumeObj.has("gallery_cooldown_seconds")) {
+                            galleryCooldownSec = resumeObj.optLong("gallery_cooldown_seconds", 0);
+                        }
+
+                        // 2. Ad click switch
+                        if (resumeObj.has("show_on_ad_click")) {
+                            showOnAdClick = resumeObj.optBoolean("show_on_ad_click", false);
+                        } else if (resumeObj.has("suppress_on_ad_click")) {
+                            showOnAdClick = !resumeObj.optBoolean("suppress_on_ad_click", true);
+                        } else if (resumeObj.has("suppress_app_open_on_ad_click")) {
+                            showOnAdClick = !resumeObj.optBoolean("suppress_app_open_on_ad_click", true);
                         }
                     }
-                    if (root.has("suppress_app_open_on_ad_click")) {
-                        suppressOnAdClick = root.optBoolean("suppress_app_open_on_ad_click", suppressOnAdClick);
+                    if (root.has("show_on_gallery_camera")) {
+                        showOnGalleryCamera = root.optBoolean("show_on_gallery_camera", showOnGalleryCamera);
+                    } else if (root.has("suppress_app_open_on_intent")) {
+                        showOnGalleryCamera = !root.optBoolean("suppress_app_open_on_intent", !showOnGalleryCamera);
                     }
-                    if (root.has("suppress_app_open_on_intent")) {
-                        suppressOnIntent = root.optBoolean("suppress_app_open_on_intent", suppressOnIntent);
+                    if (root.has("gallery_cooldown_seconds")) {
+                        galleryCooldownSec = root.optLong("gallery_cooldown_seconds", galleryCooldownSec);
+                    }
+                    if (root.has("show_on_ad_click")) {
+                        showOnAdClick = root.optBoolean("show_on_ad_click", showOnAdClick);
+                    } else if (root.has("suppress_app_open_on_ad_click")) {
+                        showOnAdClick = !root.optBoolean("suppress_app_open_on_ad_click", !showOnAdClick);
                     }
                 } else {
-                    if (rc.getValue("suppress_app_open_on_ad_click").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
-                        suppressOnAdClick = rc.getBoolean("suppress_app_open_on_ad_click");
+                    if (rc.getKeysByPrefix("").contains("show_on_gallery_camera")) {
+                        showOnGalleryCamera = rc.getBoolean("show_on_gallery_camera");
+                    } else if (rc.getKeysByPrefix("").contains("suppress_app_open_on_intent")) {
+                        showOnGalleryCamera = !rc.getBoolean("suppress_app_open_on_intent");
                     }
-                    if (rc.getValue("suppress_app_open_on_intent").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
-                        suppressOnIntent = rc.getBoolean("suppress_app_open_on_intent");
+                    if (rc.getKeysByPrefix("").contains("gallery_cooldown_seconds")) {
+                        galleryCooldownSec = rc.getLong("gallery_cooldown_seconds");
+                    }
+                    if (rc.getKeysByPrefix("").contains("show_on_ad_click")) {
+                        showOnAdClick = rc.getBoolean("show_on_ad_click");
+                    } else if (rc.getKeysByPrefix("").contains("suppress_app_open_on_ad_click")) {
+                        showOnAdClick = !rc.getBoolean("suppress_app_open_on_ad_click");
                     }
                 }
             }
@@ -237,59 +334,111 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
             Log.d("[ADS_LOG]", "⚠️ Foreground/Background AppOpen Ad Disabled via Remote Config.");
             return;
         }
+
+        if (preferenceClass != null) {
+            int uAv = preferenceClass.getInt("UpdateAvailable", 0);
+            int fUp = preferenceClass.getInt("ForceUpdate", 0);
+            if (uAv == 1 && fUp == 1) {
+                Log.d("[ADS_LOG]", "🛑 Force update active. Suppressing Foreground AppOpen Ad.");
+                return;
+            }
+        }
         if (!isShowingAd && isAdAvailable()) {
-            long cooldownMs = cooldownSec > 0 ? (cooldownSec * 1000L) : APPOPEN_COOLDOWN_MS;
-
-            // Cooldown check - don't show if last AppOpen was less than cooldownMs ago
-            long timeSinceLastAppOpen = System.currentTimeMillis() - lastAppOpenShowTime;
-            if (lastAppOpenShowTime > 0 && timeSinceLastAppOpen < cooldownMs) {
-                Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! Cooldown active (" + (timeSinceLastAppOpen / 1000) + "s / " + (cooldownMs / 1000) + "s)");
+            if (isAdActivity(currentActivity) || MailER_RewardVideoManager.isShowingRewardAd || MailER_InterstitialAdManager.isAdCurrentlyActive()) {
+                Log.d("[ADS_LOG]", "⚠️ Foreground AppOpen Ad Skipped: Another ad (Rewarded/Interstitial/AdActivity) is already active.");
                 return;
             }
-            // Clash check - don't show if Interstitial was shown in last 30 sec
-            long timeSinceInterstitial = System.currentTimeMillis() - lastInterstitialShowTime;
-            if (lastInterstitialShowTime > 0 && timeSinceInterstitial < INTERSTITIAL_CLASH_MS) {
-                Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! Interstitial shown " + (timeSinceInterstitial / 1000) + "s ago (need " + (INTERSTITIAL_CLASH_MS / 1000) + "s gap)");
+            if (currentActivity == null || currentActivity.isFinishing() || currentActivity.isDestroyed()) {
+                Log.d("[ADS_LOG]", "⚠️ Foreground AppOpen Ad Skipped: currentActivity is null or finishing.");
+                return;
+            }
+            if (currentActivity.getClass().getSimpleName().contains("Splash")) {
                 return;
             }
 
-            // 1. Check if returning from an Ad click (Play Store, Browser, Blinkit, etc.)
-            if (suppressOnAdClick) {
-                long timeSinceAdClick = System.currentTimeMillis() - lastAdClickTime;
-                long adClickCooldownMs = 60000; // 60 seconds protection
-                if (lastAdClickTime > 0 && timeSinceAdClick < adClickCooldownMs) {
-                    lastAdClickTime = 0;
-                    Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! User returned after clicking an Ad " + (timeSinceAdClick / 1000) + "s ago (suppress_app_open_on_ad_click active)");
+            long now = System.currentTimeMillis();
+            boolean isReturningFromIntent = false;
+
+            // 1. Check if returning from Camera / Gallery / Share
+            if (lastIntentActionTime > 0) {
+                long timeSinceIntent = now - lastIntentActionTime;
+                lastIntentActionTime = 0; // Consume intent timestamp
+                if (timeSinceIntent < 120000L) { // Only if action started within last 2 minutes
+                    isReturningFromIntent = true;
+                    if (!showOnGalleryCamera) {
+                        Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! show_on_gallery_camera is false.");
+                        return;
+                    }
+                    if (galleryCooldownSec > 0 && lastGalleryAppOpenShowTime > 0) {
+                        long timeSinceLastGalleryAd = now - lastGalleryAppOpenShowTime;
+                        if (timeSinceLastGalleryAd < (galleryCooldownSec * 1000L)) {
+                            Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! Gallery cooldown active (" + (timeSinceLastGalleryAd / 1000) + "s / " + galleryCooldownSec + "s)");
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 2. Check if returning from an Ad click (Play Store, Browser, etc.)
+            if (lastAdClickTime > 0) {
+                long timeSinceAdClick = now - lastAdClickTime;
+                lastAdClickTime = 0; // Consume click timestamp
+                if (timeSinceAdClick < 60000L) { // Only if clicked within last 1 minute
+                    if (!showOnAdClick) {
+                        Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! show_on_ad_click is false.");
+                        return;
+                    }
+                }
+            }
+
+            // 3. General Cooldown check (only for standard foreground/background when cooldownSec > 0)
+            if (!isReturningFromIntent && cooldownSec > 0 && lastAppOpenShowTime > 0) {
+                long timeSinceLastAppOpen = now - lastAppOpenShowTime;
+                if (timeSinceLastAppOpen < (cooldownSec * 1000L)) {
+                    Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! General cooldown active (" + (timeSinceLastAppOpen / 1000) + "s / " + cooldownSec + "s)");
                     return;
                 }
             }
 
-            // 2. Check if returning from Camera / Gallery / Share
-            if (suppressOnIntent) {
-                long timeSinceIntent = System.currentTimeMillis() - lastIntentActionTime;
-                long intentCooldownMs = 60000; // 60 seconds protection
-                if (lastIntentActionTime > 0 && timeSinceIntent < intentCooldownMs) {
-                    lastIntentActionTime = 0;
-                    Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! User returned from Camera/Gallery/Share " + (timeSinceIntent / 1000) + "s ago (suppress_app_open_on_intent active)");
-                    return;
-                }
+            // Safe window focus verification for Android 13/Samsung One UI
+            android.view.View decorView = (currentActivity.getWindow() != null) ? currentActivity.getWindow().getDecorView() : null;
+            if (decorView != null && !currentActivity.hasWindowFocus()) {
+                Log.d("[ADS_LOG]", "⏳ Activity window focus not yet ready. Waiting 300ms before showing AppOpen Ad...");
+                final Activity targetActivity = currentActivity;
+                decorView.postDelayed(() -> {
+                    if (isCurrentActivityResumed && currentActivity == targetActivity && !targetActivity.isFinishing() && !targetActivity.isDestroyed()) {
+                        showAdIfAvailable();
+                    }
+                }, 300);
+                return;
             }
 
+            final String fgScreenName = (currentActivity != null) ? MailER_AnalyticsManager.getNormalizedScreenName(currentActivity) : "foreground_screen";
+            final String fgAdUnit = AD_UNIT_ID1;
+            MailER_AnalyticsManager.getInstance().trackAdShowAttempt(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName, true);
+            MailER_AnalyticsManager.getInstance().trackAdCacheHit(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
+
+            appOpenAd.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName, adValue);
+            });
+
+            final boolean wasFromIntent = isReturningFromIntent;
             FullScreenContentCallback fullScreenContentCallback = new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
                     Log.d("[ADS_LOG]", "❌ AppOpen Ad Dismissed by User.");
+                    MailER_AnalyticsManager.getInstance().trackAdDismissed(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
                     MailER_AppOpenManager.this.appOpenAd = null;
                     isShowingAd = false;
-                    fetchAd();
+                    // Note: Ad is pre-fetched on-demand when app is backgrounded (onAppBackgrounded) to prevent wasted requests
                 }
 
                 @Override
                 public void onAdFailedToShowFullScreenContent(AdError adError) {
                     Log.d("[ADS_LOG]", "🔴 AppOpen Ad Failed to Show: " + adError.getMessage());
+                    MailER_AnalyticsManager.getInstance().trackAdShowFailed(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName, adError);
                     MailER_AppOpenManager.this.appOpenAd = null;
                     isShowingAd = false;
-                    fetchAd();
                 }
 
                 @Override
@@ -297,12 +446,24 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
                     Log.d("[ADS_LOG]", "📺 AppOpen Ad Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
+                    if (wasFromIntent) {
+                        lastGalleryAppOpenShowTime = System.currentTimeMillis();
+                    }
+                    MailER_AnalyticsManager.getInstance().trackAdShown(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
                 }
 
                 @Override
                 public void onAdImpression() {
                     super.onAdImpression();
+                    MailER_AnalyticsManager.getInstance().trackAdImpression(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
                     Log.d("[ADS_LOG]", "🟢 SUCCESS: AppOpen Ad IMPRESSION Logged!");
+                }
+
+                @Override
+                public void onAdClicked() {
+                    super.onAdClicked();
+                    MailER_AnalyticsManager.getInstance().trackAdClicked(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
+                    notifyAdClicked();
                 }
             };
 
@@ -315,28 +476,30 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
 
     public void showAdIfSplashAvailable(@NonNull final Activity activity, @NonNull MyApplication.OnShowAdCompleteListener onShowAdCompleteListener) {
         if (!isShowingAd && isAdAvailable()) {
+            final String splashAdUnit = AD_UNIT_ID1;
+            MailER_AnalyticsManager.getInstance().trackAdShowAttempt(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen", true);
+            MailER_AnalyticsManager.getInstance().trackAdCacheHit(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
+
+            appOpenAd.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen", adValue);
+            });
+
             FullScreenContentCallback fullScreenContentCallback = new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
                     Log.d("[ADS_LOG]", "❌ Splash AppOpen Ad Dismissed by User.");
+                    MailER_AnalyticsManager.getInstance().trackAdDismissed(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
                     MailER_AppOpenManager.this.appOpenAd = null;
                     isShowingAd = false;
-                    boolean isForegroundEnabled = preferenceClass != null && preferenceClass.getBoolean("foreground_app_open_enabled", true);
-                    if (isForegroundEnabled) {
-                        fetchAd();
-                    }
                     onShowAdCompleteListener.onShowAdComplete();
                 }
 
                 @Override
                 public void onAdFailedToShowFullScreenContent(AdError adError) {
                     Log.d("[ADS_LOG]", "🔴 Splash AppOpen Ad Failed to Show: " + adError.getMessage());
+                    MailER_AnalyticsManager.getInstance().trackAdShowFailed(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen", adError);
                     MailER_AppOpenManager.this.appOpenAd = null;
                     isShowingAd = false;
-                    boolean isForegroundEnabled = preferenceClass != null && preferenceClass.getBoolean("foreground_app_open_enabled", true);
-                    if (isForegroundEnabled) {
-                        fetchAd();
-                    }
                     onShowAdCompleteListener.onShowAdComplete();
                 }
 
@@ -345,12 +508,21 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
                     Log.d("[ADS_LOG]", "📺 Splash AppOpen Ad Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
+                    MailER_AnalyticsManager.getInstance().trackAdShown(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
                 }
 
                 @Override
                 public void onAdImpression() {
                     super.onAdImpression();
+                    MailER_AnalyticsManager.getInstance().trackAdImpression(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
                     Log.d("[ADS_LOG]", "🟢 SUCCESS: Splash AppOpen Ad IMPRESSION Logged!");
+                }
+
+                @Override
+                public void onAdClicked() {
+                    super.onAdClicked();
+                    MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
+                    notifyAdClicked();
                 }
             };
             appOpenAd.setFullScreenContentCallback(fullScreenContentCallback);
@@ -385,6 +557,7 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
                     Log.d("[ADS_LOG]", "📺 AppOpen Ad (Overload) Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
+                    MailER_AnalyticsManager.getInstance().trackAdShown(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, "app_open_overload", "app_open");
                 }
 
                 @Override
@@ -407,22 +580,48 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
     public void onActivityCreated(Activity activity, Bundle savedInstanceState) {
     }
 
+    private static boolean isCurrentActivityResumed = false;
+    private long lastForegroundTriggerTime = 0;
+
     @Override
     public void onActivityStarted(Activity activity) {
+        if (isAdActivity(activity)) {
+            Log.d("[ADS_LOG]", "AdActivity started, setting isShowingAd = true to prevent AppOpen ad collision.");
+            isShowingAd = true;
+            return;
+        }
         currentActivity = activity;
+        if (activity != null && !activity.getClass().getSimpleName().contains("Splash") && !activity.getClass().getSimpleName().contains("AdActivity")) {
+            MyApplication.isAdsSplash = false;
+        }
     }
 
     @Override
     public void onActivityResumed(Activity activity) {
+        if (isAdActivity(activity)) {
+            Log.d("[ADS_LOG]", "AdActivity resumed, holding isShowingAd = true lock.");
+            isShowingAd = true;
+            return;
+        }
         currentActivity = activity;
+        isCurrentActivityResumed = true;
+        if (activity != null && !activity.getClass().getSimpleName().contains("Splash") && !activity.getClass().getSimpleName().contains("AdActivity")) {
+            MyApplication.isAdsSplash = false;
+        }
     }
 
     @Override
     public void onActivityStopped(Activity activity) {
+        if (currentActivity == activity) {
+            isCurrentActivityResumed = false;
+        }
     }
 
     @Override
     public void onActivityPaused(Activity activity) {
+        if (currentActivity == activity) {
+            isCurrentActivityResumed = false;
+        }
     }
 
     @Override
@@ -431,13 +630,117 @@ public class MailER_AppOpenManager implements LifecycleObserver, Application.Act
 
     @Override
     public void onActivityDestroyed(Activity activity) {
-        currentActivity = null;
+        if (isAdActivity(activity)) {
+            Log.d("[ADS_LOG]", "AdActivity destroyed, releasing isShowingAd lock.");
+            isShowingAd = false;
+        }
+        if (currentActivity == activity) {
+            currentActivity = null;
+            isCurrentActivityResumed = false;
+        }
+    }
+
+    private void onAppForegrounded() {
+        if (MyApplication.isAdsSplash) {
+            return;
+        }
+        if (isShowingAd || isAdActivity(currentActivity) || MailER_RewardVideoManager.isShowingRewardAd || MailER_InterstitialAdManager.isAdCurrentlyActive()) {
+            Log.d("[ADS_LOG]", "⚠️ App foregrounded while another ad is active. Suppressing Foreground AppOpen Ad.");
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastForegroundTriggerTime < 1000) {
+            return; // Debounce rapid triggers
+        }
+        lastForegroundTriggerTime = now;
+
+        Log.d("[ADS_LOG]", "📱 App returned to Foreground! Checking AppOpen Ad with safe timing...");
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+            if (!MyApplication.isAdsSplash && isCurrentActivityResumed && currentActivity != null && !currentActivity.isFinishing() && !currentActivity.isDestroyed()
+                    && !isShowingAd && !isAdActivity(currentActivity) && !MailER_RewardVideoManager.isShowingRewardAd && !MailER_InterstitialAdManager.isAdCurrentlyActive()) {
+                showAdIfAvailable();
+            }
+        }, 400);
+    }
+
+    @Override
+    public void onStart(@NonNull LifecycleOwner owner) {
+        onAppForegrounded();
     }
 
     @OnLifecycleEvent(ON_START)
     public void onStart() {
-        if (!MyApplication.isAdsSplash) {
-            showAdIfAvailable();
+        onAppForegrounded();
+    }
+
+    @Override
+    public void onStop(@NonNull LifecycleOwner owner) {
+        onAppBackgrounded();
+    }
+
+    @OnLifecycleEvent(ON_STOP)
+    public void onStop() {
+        onAppBackgrounded();
+    }
+
+    private boolean isAdSuppressionActiveForBackground() {
+        long now = System.currentTimeMillis();
+        boolean isIntentActive = (lastIntentActionTime > 0 && (now - lastIntentActionTime < 120000L));
+        boolean isAdClickActive = (lastAdClickTime > 0 && (now - lastAdClickTime < 60000L));
+        if (!isIntentActive && !isAdClickActive) {
+            return false;
+        }
+
+        boolean showOnGalleryCamera = true;
+        boolean showOnAdClick = false;
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    org.json.JSONObject resumeObj = root.optJSONObject("foreground_app_open");
+                    if (resumeObj != null) {
+                        if (resumeObj.has("show_on_gallery_camera")) {
+                            showOnGalleryCamera = resumeObj.optBoolean("show_on_gallery_camera", true);
+                        } else if (resumeObj.has("suppress_on_intent")) {
+                            showOnGalleryCamera = !resumeObj.optBoolean("suppress_on_intent", false);
+                        } else if (resumeObj.has("suppress_app_open_on_intent")) {
+                            showOnGalleryCamera = !resumeObj.optBoolean("suppress_app_open_on_intent", false);
+                        }
+                        if (resumeObj.has("show_on_ad_click")) {
+                            showOnAdClick = resumeObj.optBoolean("show_on_ad_click", false);
+                        } else if (resumeObj.has("suppress_on_ad_click")) {
+                            showOnAdClick = !resumeObj.optBoolean("suppress_on_ad_click", true);
+                        } else if (resumeObj.has("suppress_app_open_on_ad_click")) {
+                            showOnAdClick = !resumeObj.optBoolean("suppress_app_open_on_ad_click", true);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (isIntentActive && !showOnGalleryCamera) {
+            return true;
+        }
+        if (isAdClickActive && !showOnAdClick) {
+            return true;
+        }
+        return false;
+    }
+
+    private void onAppBackgrounded() {
+        if (MyApplication.isAdsSplash) {
+            return;
+        }
+        if (isAdSuppressionActiveForBackground()) {
+            Log.d("[ADS_LOG]", "🛑 App backgrounded due to Camera/Gallery/AdClick with suppression active. Pre-fetch suppressed to protect Show Rate!");
+            return;
+        }
+        boolean isForegroundEnabled = preferenceClass != null && preferenceClass.getBoolean("foreground_app_open_enabled", true);
+        if (isForegroundEnabled && !isAdAvailable() && !isLoadingAd) {
+            Log.d("[ADS_LOG]", "📱 App moved to Background! Pre-fetching AppOpen ad for upcoming foreground return...");
+            fetchAd();
         }
     }
 

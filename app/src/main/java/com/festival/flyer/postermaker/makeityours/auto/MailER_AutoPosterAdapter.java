@@ -33,6 +33,7 @@ import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
 import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 import com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager;
 import com.festival.flyer.postermaker.adManager.MailER_InterstitialAdManager;
+import com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil;
 
 
 public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
@@ -164,19 +165,83 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
         if (rawHolder instanceof NativeAdViewHolder) {
             NativeAdViewHolder adHolder = (NativeAdViewHolder) rawHolder;
             int adHeight = (int) (280 * context.getResources().getDisplayMetrics().density);
-            ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
-            if (lp != null) {
-                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                lp.height = adHeight;
-                adHolder.itemView.setLayoutParams(lp);
-            }
-            if (adHolder.content_layout != null) adHolder.content_layout.setVisibility(View.GONE);
-            if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.VISIBLE);
-            if (adHolder.native_banner_ad_container != null) {
-                adHolder.native_banner_ad_container.setVisibility(View.VISIBLE);
-                if (nativeAdUtil != null) {
-                    nativeAdUtil.fillAdmobNativeAd(adHolder.native_banner_ad_container, position, customNativeAdId);
+            boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
+            boolean isCached = (nativeAdUtil != null && nativeAdUtil.hasCachedAd(position));
+            boolean isFailed = (nativeAdUtil != null && nativeAdUtil.isPositionFailed(position));
+
+            if (isFailed && !showShimmerOnFail) {
+                if (adHolder.itemView != null) {
+                    adHolder.itemView.setVisibility(View.GONE);
+                    ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
+                    if (lp != null) {
+                        lp.width = 0;
+                        lp.height = 0;
+                        adHolder.itemView.setLayoutParams(lp);
+                    }
                 }
+                if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.GONE);
+                if (adHolder.native_banner_ad_container != null) adHolder.native_banner_ad_container.setVisibility(View.GONE);
+                return;
+            }
+
+            if (isCached || showShimmerOnFail) {
+                adHolder.itemView.setVisibility(View.VISIBLE);
+                ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
+                if (lp != null) {
+                    lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                    lp.height = adHeight;
+                    adHolder.itemView.setLayoutParams(lp);
+                }
+                if (adHolder.content_layout != null) adHolder.content_layout.setVisibility(View.GONE);
+                if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.VISIBLE);
+                if (adHolder.native_banner_ad_container != null) adHolder.native_banner_ad_container.setVisibility(View.VISIBLE);
+            } else {
+                adHolder.itemView.setVisibility(View.GONE);
+                ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
+                if (lp != null) {
+                    lp.width = 0;
+                    lp.height = 0;
+                    adHolder.itemView.setLayoutParams(lp);
+                }
+                if (adHolder.content_layout != null) adHolder.content_layout.setVisibility(View.GONE);
+                if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.GONE);
+            }
+
+            if (nativeAdUtil != null) {
+                nativeAdUtil.fillAdmobNativeAd(adHolder.native_banner_ad_container, position, customNativeAdId, new MailER_NativeAdUtil.OnAdLoadListener() {
+                    @Override
+                    public void onAdLoaded() {
+                        if (adHolder.itemView != null) {
+                            adHolder.itemView.setVisibility(View.VISIBLE);
+                            ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
+                            if (lp != null) {
+                                lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
+                                lp.height = adHeight;
+                                adHolder.itemView.setLayoutParams(lp);
+                            }
+                        }
+                        if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.VISIBLE);
+                        if (adHolder.native_banner_ad_container != null) adHolder.native_banner_ad_container.setVisibility(View.VISIBLE);
+                    }
+
+                    @Override
+                    public void onAdFailed() {
+                        boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
+                        if (!showShimmerOnFail) {
+                            if (adHolder.itemView != null) {
+                                adHolder.itemView.setVisibility(View.GONE);
+                                ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
+                                if (lp != null) {
+                                    lp.width = 0;
+                                    lp.height = 0;
+                                    adHolder.itemView.setLayoutParams(lp);
+                                }
+                            }
+                            if (adHolder.ad_layout != null) adHolder.ad_layout.setVisibility(View.GONE);
+                            if (adHolder.native_banner_ad_container != null) adHolder.native_banner_ad_container.setVisibility(View.GONE);
+                        }
+                    }
+                });
             }
             return;
         }
@@ -203,6 +268,7 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
                 holder.ivLike.setOnClickListener(v -> {
                     likeManager.toggleLike(posterObj.toString());
                     holder.ivLike.setImageResource(likeManager.isLiked(idStr) ? com.festival.flyer.postermaker.R.drawable.spawner_ic_heart_filled : com.festival.flyer.postermaker.R.drawable.spawner_ic_heart_outline);
+                    com.festival.flyer.postermaker.utils.MailER_TouchFeedbackHelper.animateHeartPop(holder.ivLike);
                 });
             }
 
@@ -287,7 +353,7 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
                 ivLock.setVisibility(isPremium ? View.VISIBLE : View.GONE);
             }
 
-            holder.posterCard.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_TouchFeedbackHelper.attachSpringTouch(holder.posterCard, v -> {
                 try {
                     String designId = posterObj.optString("design_id", posterObj.optString("id", ""));
                     
@@ -329,6 +395,8 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
                             }
                         });
                         return;
+                    } else if (context instanceof Activity) {
+                        com.festival.flyer.postermaker.MyApplication.showInterstitialAd((Activity) context, openEditor::run);
                     } else {
                         openEditor.run();
                     }

@@ -71,9 +71,11 @@ public class MailER_TemplateFragment extends Fragment {
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         Objects.requireNonNull(getActivity()).getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        float screenDensity = getResources().getDisplayMetrics().density;
-        int screenWidth = (displayMetrics).widthPixels;
-        int cellWidth = (int) (screenWidth - (42 * screenDensity)) / 2;
+        int screenWidth = displayMetrics.widthPixels;
+        int rvMargin = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._6sdp);
+        int cardMargin = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._4sdp);
+        int totalHorizontalMargin = (2 * rvMargin) + (4 * cardMargin);
+        int cellWidth = (screenWidth - totalHorizontalMargin) / 2;
         int cellHeight = (700 * cellWidth) / 507;
 
         boolean isNativeEnabled = preferenceClass.getInt("templates_native_enabled", 1) == 1;
@@ -142,6 +144,9 @@ public class MailER_TemplateFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        if (template_rv != null && template_rv.getAdapter() != null) {
+            template_rv.getAdapter().notifyDataSetChanged();
+        }
     }
 
     @Override

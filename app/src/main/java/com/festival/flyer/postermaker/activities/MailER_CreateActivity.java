@@ -62,15 +62,21 @@ public class MailER_CreateActivity extends AppCompatActivity {
         MailER_BottomNavHelper.setupBottomNav(this, R.id.tab_create);
 
 
-        findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        findViewById(R.id.ic_back).setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(this, "create_screen", "previous");
+            getOnBackPressedDispatcher().onBackPressed();
+        });
 
         findViewById(R.id.btn_gallery).setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackButtonClick(this, "create_from_gallery", "create_screen");
             com.festival.flyer.postermaker.MyApplication.showInterstitialAd(this, this::openPhotoGallery);
         });
         findViewById(R.id.btn_camera).setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackButtonClick(this, "create_from_camera", "create_screen");
             com.festival.flyer.postermaker.MyApplication.showInterstitialAd(this, this::openCamera);
         });
         findViewById(R.id.btn_colors).setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackButtonClick(this, "create_from_colors", "create_screen");
             com.festival.flyer.postermaker.MyApplication.showInterstitialAd(this, this::openColorDialog);
         });
 

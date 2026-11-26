@@ -23,6 +23,7 @@ import com.facebook.shimmer.ShimmerFrameLayout;
 import com.festival.flyer.postermaker.BuildConfig;
 import com.festival.flyer.postermaker.R;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.google.android.gms.ads.AdListener;
 import com.google.android.gms.ads.AdLoader;
 import com.google.android.gms.ads.AdRequest;
@@ -34,6 +35,7 @@ import com.google.android.gms.ads.nativead.NativeAdOptions;
 import com.google.android.gms.ads.nativead.NativeAdView;
 
 public class MailER_NativeAdUtil {
+    private boolean isDialogAd = false;
 
     private final Context context;
     private final MailER_PreferenceClass preferenceClass;
@@ -47,11 +49,65 @@ public class MailER_NativeAdUtil {
     private final HashMap<Integer, NativeAd> nativeAdCache = new HashMap<>();
     private final HashMap<Integer, NativeAdView> nativeAdViewCache = new HashMap<>();
     private final HashSet<Integer> loadingPositions = new HashSet<>();
+    private final HashSet<Integer> failedPositions = new HashSet<>();
+
+    // Global throttling & pacing for grid native ads (to eliminate AdMob Rate Limits / Error 1 and spam)
+    private static volatile long sLastRateLimitErrorTime = 0L;
+    private static volatile long sLastGridRequestTime = 0L;
+    private static volatile boolean sIsGridAdLoading = false;
+    private static volatile long sLastNoFillErrorTime = 0L;
+
+    public boolean hasCachedAd(int position) {
+        return nativeAdCache.containsKey(position) && nativeAdViewCache.containsKey(position);
+    }
+
+    public boolean isPositionFailed(int position) {
+        return failedPositions.contains(position);
+    }
     public MailER_NativeAdUtil(Context context, int width, int height) {
         this.context = context;
         this.width = width;
         this.height = height;
         this.preferenceClass = new MailER_PreferenceClass(context);
+    }
+
+    public static boolean hasLoadedNativeAdView(ViewGroup container) {
+        if (container == null) return false;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof NativeAdView) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void destroyNativeAd(ViewGroup container) {
+        if (container == null) return;
+        for (int i = 0; i < container.getChildCount(); i++) {
+            View child = container.getChildAt(i);
+            if (child instanceof NativeAdView) {
+                try {
+                    ((NativeAdView) child).destroy();
+                } catch (Exception ignored) {}
+            }
+        }
+        container.removeAllViews();
+    }
+
+    public void destroy() {
+        for (NativeAd ad : nativeAdCache.values()) {
+            if (ad != null) {
+                try {
+                    ad.destroy();
+                } catch (Exception ignored) {}
+            }
+        }
+        nativeAdCache.clear();
+        nativeAdViewCache.clear();
+        loadingPositions.clear();
+        failedPositions.clear();
+        sIsGridAdLoading = false;
     }
 
     public static void hideParentAdCard(View v) {
@@ -73,9 +129,22 @@ public class MailER_NativeAdUtil {
                     pv.setVisibility(View.GONE);
                 }
                 if (pv instanceof androidx.cardview.widget.CardView) {
-                    // Do NOT collapse if it's a dialog container containing buttons/title
+                    // Do NOT collapse if it's a dialog container containing buttons/title/actions
                     if (pv.findViewById(com.festival.flyer.postermaker.R.id.button1) != null
                             || pv.findViewById(com.festival.flyer.postermaker.R.id.button2) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.btn_yes) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.btn_no) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.btn_ok) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.title) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.txt_title) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.description) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.tv_description) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.tv_heater) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.img_camera) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.img_gallery) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.popLay) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.topLayout) != null
+                            || pv.findViewById(com.festival.flyer.postermaker.R.id.header) != null
                             || pv.findViewById(com.festival.flyer.postermaker.R.id.btn_dialog_watch) != null) {
                         break;
                     }
@@ -166,6 +235,7 @@ public class MailER_NativeAdUtil {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
         MailER_NativeAdUtil nativeAdUtil = new MailER_NativeAdUtil(context);
+        nativeAdUtil.isDialogAd = true;
         nativeAdUtil.mInstanceShimmer = shimmer_view_container;
         nativeAdUtil.fillAdmobNativeAd(nativeAdContainer, -1, customAdUnitId, listener);
     }
@@ -175,6 +245,23 @@ public class MailER_NativeAdUtil {
     }
 
     public static void loadNativeAd(RelativeLayout nativeAdContainer, Activity context, ShimmerFrameLayout shimmer_view_container, String customAdUnitId) {
+        loadNativeAd(nativeAdContainer, context, shimmer_view_container, customAdUnitId, null);
+    }
+
+    public static void loadNativeAd(RelativeLayout nativeAdContainer, Activity context, ShimmerFrameLayout shimmer_view_container, String customAdUnitId, OnAdLoadListener listener) {
+        if (hasLoadedNativeAdView(nativeAdContainer)) {
+            Log.d("[ADS_LOG]", "♻️ Native Ad already loaded in container. Skipping duplicate load.");
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(View.GONE);
+            }
+            if (nativeAdContainer != null) {
+                nativeAdContainer.setVisibility(View.VISIBLE);
+            }
+            showParentAdCard(nativeAdContainer, 0);
+            if (listener != null) listener.onAdLoaded();
+            return;
+        }
         if (shimmer_view_container != null) {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
@@ -185,7 +272,7 @@ public class MailER_NativeAdUtil {
         }
         MailER_NativeAdUtil nativeAdUtil = new MailER_NativeAdUtil(context);
         nativeAdUtil.mInstanceShimmer = shimmer_view_container;
-        nativeAdUtil.fillAdmobNativeAd(nativeAdContainer, -1, customAdUnitId);
+        nativeAdUtil.fillAdmobNativeAd(nativeAdContainer, -1, customAdUnitId, listener);
     }
 
     public static void loadCompactNativeAd(RelativeLayout nativeAdContainer, Activity context, ShimmerFrameLayout shimmer_view_container) {
@@ -197,6 +284,19 @@ public class MailER_NativeAdUtil {
     }
 
     public static void loadCompactNativeAd(RelativeLayout nativeAdContainer, Activity context, ShimmerFrameLayout shimmer_view_container, String customAdUnitId, OnAdLoadListener listener) {
+        if (hasLoadedNativeAdView(nativeAdContainer)) {
+            Log.d("[ADS_LOG]", "♻️ Compact Native Ad already loaded in container. Skipping duplicate load.");
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(View.GONE);
+            }
+            if (nativeAdContainer != null) {
+                nativeAdContainer.setVisibility(View.VISIBLE);
+            }
+            showParentAdCard(nativeAdContainer, 0);
+            if (listener != null) listener.onAdLoaded();
+            return;
+        }
         if (shimmer_view_container != null) {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
@@ -206,6 +306,7 @@ public class MailER_NativeAdUtil {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
         MailER_NativeAdUtil nativeAdUtil = new MailER_NativeAdUtil(context);
+        nativeAdUtil.isDialogAd = (shimmer_view_container != null);
         nativeAdUtil.mInstanceShimmer = shimmer_view_container;
         nativeAdUtil.fillAdmobCompactNativeAd(nativeAdContainer, customAdUnitId, listener);
     }
@@ -219,6 +320,19 @@ public class MailER_NativeAdUtil {
     }
 
     public static void loadMediumNativeAd(RelativeLayout nativeAdContainer, Activity context, ShimmerFrameLayout shimmer_view_container, String customAdUnitId, OnAdLoadListener listener) {
+        if (hasLoadedNativeAdView(nativeAdContainer)) {
+            Log.d("[ADS_LOG]", "♻️ Medium Native Ad already loaded in container. Skipping duplicate load.");
+            if (shimmer_view_container != null) {
+                shimmer_view_container.stopShimmer();
+                shimmer_view_container.setVisibility(View.GONE);
+            }
+            if (nativeAdContainer != null) {
+                nativeAdContainer.setVisibility(View.VISIBLE);
+            }
+            showParentAdCard(nativeAdContainer, 0);
+            if (listener != null) listener.onAdLoaded();
+            return;
+        }
         if (shimmer_view_container != null) {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
@@ -228,6 +342,7 @@ public class MailER_NativeAdUtil {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
         MailER_NativeAdUtil nativeAdUtil = new MailER_NativeAdUtil(context);
+        nativeAdUtil.isDialogAd = (shimmer_view_container != null);
         nativeAdUtil.mInstanceShimmer = shimmer_view_container;
         nativeAdUtil.fillAdmobMediumNativeAd(nativeAdContainer, customAdUnitId, listener);
     }
@@ -243,12 +358,59 @@ public class MailER_NativeAdUtil {
     public void fillAdmobCompactNativeAd(final RelativeLayout nativeAdContainer, String customAdUnitId, final OnAdLoadListener listener) {
         if (nativeAdContainer == null) return;
 
+        final String screenName = (context instanceof Activity) ? MailER_AnalyticsManager.getNormalizedScreenName((Activity) context) : "compact_native_screen";
         String nativeId = (customAdUnitId != null && !customAdUnitId.trim().isEmpty()) ? customAdUnitId.trim() : preferenceClass.getAdsId("NativeUnitID");
         nativeId = MailER_PreferenceClass.getSafeAdUnitId(nativeId, "native");
+        final String finalNativeId = nativeId;
+
+        if (finalNativeId == null || finalNativeId.trim().isEmpty()) {
+            boolean showShimmerOnFail = isDialogAd
+                    ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                    : MailER_PreferenceClass.isNativeShimmerOnFail(context);
+            if (showShimmerOnFail) {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.startShimmer();
+                    mInstanceShimmer.setVisibility(View.VISIBLE);
+                } else if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.startShimmer();
+                    shimmerFrameLayout.setVisibility(View.VISIBLE);
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.VISIBLE);
+                }
+                showParentAdCard(nativeAdContainer, 0);
+            } else {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.stopShimmer();
+                    mInstanceShimmer.setVisibility(View.GONE);
+                    mInstanceShimmer.hideShimmer();
+                }
+                if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.stopShimmer();
+                    shimmerFrameLayout.setVisibility(View.GONE);
+                    shimmerFrameLayout.hideShimmer();
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.GONE);
+                }
+                hideParentAdCard(nativeAdContainer);
+            }
+            if (listener != null) listener.onAdFailed();
+            return;
+        }
+
+        final long loadStartTime = System.currentTimeMillis();
+        MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName);
+
         Log.d("AdTracker", "Requesting Compact Native Ad (AdMob) with ID: " + nativeId);
         AdLoader.Builder builder = new AdLoader.Builder(context, nativeId);
 
         builder.forNativeAd(nativeAd -> {
+            long durationMs = System.currentTimeMillis() - loadStartTime;
+            MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName, durationMs, false);
+            nativeAd.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName, adValue);
+            });
             if (mInstanceShimmer != null) {
                 mInstanceShimmer.stopShimmer();
                 mInstanceShimmer.setVisibility(View.GONE);
@@ -276,8 +438,12 @@ public class MailER_NativeAdUtil {
         AdLoader adLoader = builder.withAdListener(new AdListener() {
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                long durationMs = System.currentTimeMillis() - loadStartTime;
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName, loadAdError, durationMs);
                 Log.d("AdTracker", "Compact Native Ad Failed to Load: " + loadAdError.getMessage());
-                boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
+                boolean showShimmerOnFail = isDialogAd
+                        ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                        : MailER_PreferenceClass.isNativeShimmerOnFail(context);
                 if (showShimmerOnFail) {
                     if (mInstanceShimmer != null) {
                         mInstanceShimmer.startShimmer();
@@ -322,23 +488,34 @@ public class MailER_NativeAdUtil {
                     shimmerFrameLayout.hideShimmer();
                 }
                 super.onAdLoaded();
-                if (listener != null) listener.onAdLoaded();
+            }
+
+            @Override
+            public void onAdImpression() {
+                super.onAdImpression();
+                MailER_AnalyticsManager.getInstance().trackAdImpression(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName);
             }
 
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
 
             @Override
             public void onAdOpened() {
                 super.onAdOpened();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
         }).build();
 
-        adLoader.loadAd(new AdRequest.Builder().build());
+        try {
+            adLoader.loadAd(new AdRequest.Builder().build());
+        } catch (Exception e) {
+            Log.e("AdTracker", "AdX Native loadAd exception: " + e.getMessage());
+        }
     }
 
     public void populateUnifiedCompactNativeAdView(NativeAd unifiedNativeAd, NativeAdView unifiedNativeAdView) {
@@ -413,14 +590,61 @@ public class MailER_NativeAdUtil {
     public void fillAdmobMediumNativeAd(final RelativeLayout nativeAdContainer, String customAdUnitId, final OnAdLoadListener listener) {
         if (nativeAdContainer == null) return;
 
+        final String screenName = (context instanceof Activity) ? MailER_AnalyticsManager.getNormalizedScreenName((Activity) context) : "medium_native_screen";
         String nativeId = (customAdUnitId != null && !customAdUnitId.trim().isEmpty())
                 ? customAdUnitId.trim()
                 : preferenceClass.getAdsId("NativeUnitID");
         nativeId = MailER_PreferenceClass.getSafeAdUnitId(nativeId, "native");
+        final String finalNativeId = nativeId;
+
+        if (finalNativeId == null || finalNativeId.trim().isEmpty()) {
+            boolean showShimmerOnFail = isDialogAd
+                    ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                    : MailER_PreferenceClass.isNativeShimmerOnFail(context);
+            if (showShimmerOnFail) {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.startShimmer();
+                    mInstanceShimmer.setVisibility(View.VISIBLE);
+                } else if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.startShimmer();
+                    shimmerFrameLayout.setVisibility(View.VISIBLE);
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.VISIBLE);
+                }
+                showParentAdCard(nativeAdContainer, 0);
+            } else {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.stopShimmer();
+                    mInstanceShimmer.setVisibility(View.GONE);
+                    mInstanceShimmer.hideShimmer();
+                }
+                if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.stopShimmer();
+                    shimmerFrameLayout.setVisibility(View.GONE);
+                    shimmerFrameLayout.hideShimmer();
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.GONE);
+                }
+                hideParentAdCard(nativeAdContainer);
+            }
+            if (listener != null) listener.onAdFailed();
+            return;
+        }
+
+        final long loadStartTime = System.currentTimeMillis();
+        MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName);
+
         Log.d("AdTracker", "Requesting Medium Native Ad (AdMob) with ID: " + nativeId);
         AdLoader.Builder builder = new AdLoader.Builder(context, nativeId);
 
         builder.forNativeAd(nativeAd -> {
+            long durationMs = System.currentTimeMillis() - loadStartTime;
+            MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName, durationMs, false);
+            nativeAd.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName, adValue);
+            });
             if (mInstanceShimmer != null) {
                 mInstanceShimmer.stopShimmer();
                 mInstanceShimmer.setVisibility(View.GONE);
@@ -448,6 +672,8 @@ public class MailER_NativeAdUtil {
         AdLoader adLoader = builder.withAdListener(new AdListener() {
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                long durationMs = System.currentTimeMillis() - loadStartTime;
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName, loadAdError, durationMs);
                 Log.d("AdTracker", "Medium Native Ad Failed to Load: " + loadAdError.getMessage());
                 boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
                 if (showShimmerOnFail) {
@@ -494,23 +720,34 @@ public class MailER_NativeAdUtil {
                     shimmerFrameLayout.hideShimmer();
                 }
                 super.onAdLoaded();
-                if (listener != null) listener.onAdLoaded();
+            }
+
+            @Override
+            public void onAdImpression() {
+                super.onAdImpression();
+                MailER_AnalyticsManager.getInstance().trackAdImpression(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName);
             }
 
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
 
             @Override
             public void onAdOpened() {
                 super.onAdOpened();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
         }).build();
 
-        adLoader.loadAd(new AdRequest.Builder().build());
+        try {
+            adLoader.loadAd(new AdRequest.Builder().build());
+        } catch (Exception e) {
+            Log.e("AdTracker", "AdX Native loadAd exception: " + e.getMessage());
+        }
     }
 
     public void populateUnifiedMediumNativeAdView(NativeAd unifiedNativeAd, NativeAdView unifiedNativeAdView) {
@@ -578,8 +815,22 @@ public class MailER_NativeAdUtil {
         fillAdmobNativeAd(nativeAdContainer, position, customAdUnitId, null);
     }
 
+    private void handleGridFailSilently(RelativeLayout nativeAdContainer, OnAdLoadListener listener) {
+        boolean showShimmerOnFail = isDialogAd
+                ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                : MailER_PreferenceClass.isNativeShimmerOnFail(context);
+        if (!showShimmerOnFail) {
+            if (nativeAdContainer != null) nativeAdContainer.setVisibility(View.GONE);
+            hideParentAdCard(nativeAdContainer);
+            if (listener != null) listener.onAdFailed();
+        }
+    }
+
     public void fillAdmobNativeAd(final RelativeLayout nativeAdContainer, final int position, String customAdUnitId, final OnAdLoadListener listener) {
         if (nativeAdContainer == null) return;
+
+        final String screenName = (context instanceof Activity) ? MailER_AnalyticsManager.getNormalizedScreenName((Activity) context) : "native_screen";
+        final String placement = (position == -1) ? "dialog_native" : "grid_native";
 
         if (nativeAdCache.containsKey(position) && nativeAdViewCache.containsKey(position)) {
             NativeAdView cachedView = nativeAdViewCache.get(position);
@@ -590,22 +841,129 @@ public class MailER_NativeAdUtil {
             nativeAdContainer.addView(cachedView);
             nativeAdContainer.setBackgroundColor(Color.parseColor("#151515"));
             nativeAdContainer.setVisibility(View.VISIBLE);
+            MailER_AnalyticsManager.getInstance().trackAdCacheHit(context, MailER_AnalyticsManager.FORMAT_NATIVE, preferenceClass.getAdsId("NativeUnitID"), placement, screenName);
             if (listener != null) listener.onAdLoaded();
             return;
         }
 
+        if (position != -1 && failedPositions.contains(position)) {
+            boolean showShimmerOnFail = isDialogAd
+                    ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                    : MailER_PreferenceClass.isNativeShimmerOnFail(context);
+            if (!showShimmerOnFail) {
+                if (nativeAdContainer != null) nativeAdContainer.setVisibility(View.GONE);
+                if (listener != null) listener.onAdFailed();
+                return;
+            }
+        }
+
         if (loadingPositions.contains(position)) return;
+
+        // --- GRID NATIVE SMART ON-DEMAND PACING & THROTTLING ---
+        if (position != -1) {
+            long now = System.currentTimeMillis();
+
+            // Safety timeout: if previous in-flight request hung for > 10s, auto-reset flag
+            if (sIsGridAdLoading && (now - sLastGridRequestTime > 10000)) {
+                sIsGridAdLoading = false;
+            }
+
+            // 1. If AdMob penalized us with Error 1 (Too many recently failed requests), enforce an 8-second cooldown
+            if (now - sLastRateLimitErrorTime < 8000) {
+                Log.d("AdTracker", "Skipping grid ad request due to active rate-limit cooldown (" + (8000 - (now - sLastRateLimitErrorTime)) + "ms remaining)");
+                handleGridFailSilently(nativeAdContainer, listener);
+                return;
+            }
+
+            // 2. If AdMob returned No Fill (Code 3) recently, back off for 3 seconds instead of hammering consecutively
+            if (now - sLastNoFillErrorTime < 3000) {
+                Log.d("AdTracker", "Skipping grid ad request due to recent No-Fill backoff");
+                handleGridFailSilently(nativeAdContainer, listener);
+                return;
+            }
+
+            // 3. Concurrency limiter: Only 1 grid native ad in-flight at a time
+            if (sIsGridAdLoading) {
+                Log.d("AdTracker", "Another grid ad request is currently loading. Skipping position " + position);
+                handleGridFailSilently(nativeAdContainer, listener);
+                return;
+            }
+
+            // 4. Minimum time gap between grid requests (at least 1500ms)
+            if (now - sLastGridRequestTime < 1500) {
+                Log.d("AdTracker", "Grid ad request paced. Skipping position " + position);
+                handleGridFailSilently(nativeAdContainer, listener);
+                return;
+            }
+
+            sIsGridAdLoading = true;
+            sLastGridRequestTime = now;
+        }
+
         loadingPositions.add(position);
 
         String nativeId = (customAdUnitId != null && !customAdUnitId.trim().isEmpty())
                 ? customAdUnitId.trim()
                 : preferenceClass.getAdsId("NativeUnitID");
         nativeId = MailER_PreferenceClass.getSafeAdUnitId(nativeId, "native");
+        final String finalNativeId = nativeId;
+
+        if (finalNativeId == null || finalNativeId.trim().isEmpty()) {
+            if (position != -1) {
+                sIsGridAdLoading = false;
+            }
+            boolean showShimmerOnFail = isDialogAd
+                    ? MailER_PreferenceClass.isDialogShimmerOnFail(context)
+                    : MailER_PreferenceClass.isNativeShimmerOnFail(context);
+            if (showShimmerOnFail) {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.startShimmer();
+                    mInstanceShimmer.setVisibility(View.VISIBLE);
+                } else if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.startShimmer();
+                    shimmerFrameLayout.setVisibility(View.VISIBLE);
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.VISIBLE);
+                }
+                showParentAdCard(nativeAdContainer, 0);
+            } else {
+                if (mInstanceShimmer != null) {
+                    mInstanceShimmer.stopShimmer();
+                    mInstanceShimmer.setVisibility(View.GONE);
+                    mInstanceShimmer.hideShimmer();
+                }
+                if (shimmerFrameLayout != null) {
+                    shimmerFrameLayout.stopShimmer();
+                    shimmerFrameLayout.setVisibility(View.GONE);
+                    shimmerFrameLayout.hideShimmer();
+                }
+                if (nativeAdContainer != null) {
+                    nativeAdContainer.setVisibility(View.GONE);
+                }
+                hideParentAdCard(nativeAdContainer);
+            }
+            if (listener != null) listener.onAdFailed();
+            return;
+        }
+
+        final long loadStartTime = System.currentTimeMillis();
+        MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName);
+
         Log.d("AdTracker", "Requesting Native Ad (AdMob) with ID: " + nativeId);
         AdLoader.Builder builder = new AdLoader.Builder(context, nativeId);
 
         builder.forNativeAd(nativeAd -> {
+            long durationMs = System.currentTimeMillis() - loadStartTime;
+            MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName, durationMs, false);
+            nativeAd.setOnPaidEventListener(adValue -> {
+                MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName, adValue);
+            });
             loadingPositions.remove(position);
+            if (position != -1) {
+                failedPositions.remove(position);
+                sIsGridAdLoading = false;
+            }
             
             if (nativeAdCache.containsKey(position)) {
                 nativeAdCache.get(position).destroy();
@@ -638,11 +996,24 @@ public class MailER_NativeAdUtil {
         AdLoader adLoader = builder.withAdListener(new AdListener() {
             @Override
             public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                long durationMs = System.currentTimeMillis() - loadStartTime;
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName, loadAdError, durationMs);
                 loadingPositions.remove(position);
+                if (position != -1) {
+                    failedPositions.add(position);
+                    sIsGridAdLoading = false;
+                    if (loadAdError.getCode() == AdRequest.ERROR_CODE_INVALID_REQUEST 
+                            || (loadAdError.getMessage() != null && loadAdError.getMessage().contains("Too many recently failed requests"))) {
+                        sLastRateLimitErrorTime = System.currentTimeMillis();
+                        Log.w("AdTracker", "AdMob Rate-Limit (ERR:1) detected! Activating 8s cooldown.");
+                    } else if (loadAdError.getCode() == AdRequest.ERROR_CODE_NO_FILL) {
+                        sLastNoFillErrorTime = System.currentTimeMillis();
+                    }
+                }
                 isLoadingAdMob = false;
                 Log.d("[ADS_LOG]", "🔴 Native Ad (AdMob) Failed to Load: " + loadAdError.getMessage());
                 Log.d("AdTracker", "Native Ad (AdMob) Failed to Load! Error: " + loadAdError.getMessage());
-                boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
+                boolean showShimmerOnFail = isDialogAd ? MailER_PreferenceClass.isDialogShimmerOnFail(context) : MailER_PreferenceClass.isNativeShimmerOnFail(context);
                 if (showShimmerOnFail) {
                     if (shimmerFrameLayout != null) {
                         shimmerFrameLayout.startShimmer();
@@ -694,27 +1065,40 @@ public class MailER_NativeAdUtil {
             @Override
             public void onAdImpression() {
                 super.onAdImpression();
+                MailER_AnalyticsManager.getInstance().trackAdImpression(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName);
                 Log.d("[ADS_LOG]", "🟢 SUCCESS: Native Ad (AdMob) IMPRESSION Logged!");
             }
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
             @Override
             public void onAdOpened() {
                 super.onAdOpened();
+                MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
         }).build();
 
-        adLoader.loadAd(new AdRequest.Builder().build());
+        try {
+            adLoader.loadAd(new AdRequest.Builder().build());
+        } catch (Exception e) {
+            if (position != -1) {
+                sIsGridAdLoading = false;
+            }
+            loadingPositions.remove(position);
+            Log.e("AdTracker", "Native loadAd exception: " + e.getMessage());
+            handleGridFailSilently(nativeAdContainer, listener);
+        }
 
     }
 
     public void fillAdXNativeAd(final RelativeLayout nativeAdContainer) {
 
         String adxNativeId = preferenceClass.getAdsId("AdxNativeUnitID");
+        adxNativeId = MailER_PreferenceClass.getSafeAdUnitId(adxNativeId, "native");
         Log.d("AdTracker", "Requesting Native Ad (AdX) with ID: " + adxNativeId);
         AdLoader.Builder builder = new AdLoader.Builder(context, adxNativeId);
 
@@ -772,7 +1156,11 @@ public class MailER_NativeAdUtil {
             }
         }).build();
 
-        adLoader.loadAd(new AdRequest.Builder().build());
+        try {
+            adLoader.loadAd(new AdRequest.Builder().build());
+        } catch (Exception e) {
+            Log.e("AdTracker", "AdX Native loadAd exception: " + e.getMessage());
+        }
 
     }
 

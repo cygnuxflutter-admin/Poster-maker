@@ -46,6 +46,8 @@ import org.json.JSONObject;
 import java.io.File;
 
 public class MailER_AutoPosterEditActivity extends AppCompatActivity {
+    private android.app.Dialog activeAutoEditorDialog = null;
+    private long lastSaveDownloadClickTime = 0;
     private ImageView btn_undo, btn_redo;
     
     private class ViewState {
@@ -739,6 +741,9 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
     }
 
     private void handleSaveOrDownload(boolean isDownload) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastSaveDownloadClickTime < 1000) return;
+        lastSaveDownloadClickTime = now;
         com.festival.flyer.postermaker.utils.MailER_PreferenceClass prefManager = new com.festival.flyer.postermaker.utils.MailER_PreferenceClass(this);
 
         boolean isDownloadAdEnabled = prefManager.getBoolean("editor_download_ad_enabled", true);
@@ -945,12 +950,21 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
         }
         dialog.show();
 
+        RelativeLayout ad_layout_container = dialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = dialog.findViewById(R.id.native_banner_ad_containers);
         com.facebook.shimmer.ShimmerFrameLayout shimmer_view_container = dialog.findViewById(R.id.shimmer_view_container);
         if (new com.festival.flyer.postermaker.utils.MailER_PreferenceClass(this).getAdsStatus("ExitDialog_NativeAD") == 1) {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+            if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
+            if (shimmer_view_container != null) {
+                shimmer_view_container.setVisibility(android.view.View.VISIBLE);
+                shimmer_view_container.startShimmer();
+            }
             com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container, null, new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
                 @Override
                 public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
                     if (shimmer_view_container != null) {
                         shimmer_view_container.stopShimmer();
                         shimmer_view_container.setVisibility(View.GONE);
@@ -959,9 +973,26 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
 
                 @Override
                 public void onAdFailed() {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(MailER_AutoPosterEditActivity.this);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(android.view.View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(android.view.View.GONE);
+                        }
+                    }
                 }
             });
         } else {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.GONE);
             if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
             if (shimmer_view_container != null) shimmer_view_container.setVisibility(android.view.View.GONE);
         }
@@ -973,12 +1004,53 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
         dialog.setContentView(R.layout.spawner_leave_dialog);
         dialog.setCancelable(true);
 
+        RelativeLayout ad_layout_container = dialog.findViewById(R.id.ad_layout_container);
         RelativeLayout native_banner_ad_container = dialog.findViewById(R.id.native_banner_ad_containers);
         com.facebook.shimmer.ShimmerFrameLayout shimmer_view_container = dialog.findViewById(R.id.shimmer_view_container);
-        if (new com.festival.flyer.postermaker.utils.MailER_PreferenceClass(this).getAdsStatus("ExitDialog_NativeAD") == 1) {
-            com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container, null, new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
+        com.festival.flyer.postermaker.utils.MailER_PreferenceClass prefManager = new com.festival.flyer.postermaker.utils.MailER_PreferenceClass(this);
+        boolean isNativeEnabled = prefManager.getBoolean("editor_exit_dialog_native_enabled", prefManager.getAdsStatus("ExitDialog_NativeAD") == 1);
+        String customAdId = prefManager.getAdsId("editor_exit_dialog_native_id");
+
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.getMasterConfigJson(rc, this);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    if (root.has("editor")) {
+                        org.json.JSONObject edObj = root.optJSONObject("editor");
+                        if (edObj != null && edObj.has("exit_dialog_native")) {
+                            org.json.JSONObject exObj = edObj.optJSONObject("exit_dialog_native");
+                            if (exObj != null) {
+                                isNativeEnabled = exObj.optBoolean("enabled", isNativeEnabled);
+                                String adId = exObj.optString("ad_id", "");
+                                if (!adId.trim().isEmpty()) customAdId = adId.trim();
+                            }
+                        }
+                    }
+                }
+                if (rc.getValue("editor_exit_dialog_native_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    isNativeEnabled = rc.getBoolean("editor_exit_dialog_native_enabled");
+                }
+                if (rc.getValue("editor_exit_dialog_native_id").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
+                    String remoteId = rc.getString("editor_exit_dialog_native_id");
+                    if (!remoteId.trim().isEmpty()) customAdId = remoteId.trim();
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (isNativeEnabled && com.festival.flyer.postermaker.utils.MailER_NetworkUtils.isNetworkAvailable(this)) {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+            if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
+            if (shimmer_view_container != null) {
+                shimmer_view_container.setVisibility(android.view.View.VISIBLE);
+                shimmer_view_container.startShimmer();
+            }
+            com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.loadDialogNativeAd(native_banner_ad_container, this, shimmer_view_container, customAdId, new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil.OnAdLoadListener() {
                 @Override
                 public void onAdLoaded() {
+                    if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+                    if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
                     if (shimmer_view_container != null) {
                         shimmer_view_container.stopShimmer();
                         shimmer_view_container.setVisibility(View.GONE);
@@ -987,9 +1059,26 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
 
                 @Override
                 public void onAdFailed() {
+                    boolean showShimmer = com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isDialogShimmerOnFail(MailER_AutoPosterEditActivity.this);
+                    if (showShimmer) {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.VISIBLE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.VISIBLE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.startShimmer();
+                            shimmer_view_container.setVisibility(android.view.View.VISIBLE);
+                        }
+                    } else {
+                        if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.GONE);
+                        if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
+                        if (shimmer_view_container != null) {
+                            shimmer_view_container.stopShimmer();
+                            shimmer_view_container.setVisibility(android.view.View.GONE);
+                        }
+                    }
                 }
             });
         } else {
+            if (ad_layout_container != null) ad_layout_container.setVisibility(android.view.View.GONE);
             if (native_banner_ad_container != null) native_banner_ad_container.setVisibility(android.view.View.GONE);
             if (shimmer_view_container != null) shimmer_view_container.setVisibility(android.view.View.GONE);
         }
@@ -1006,14 +1095,37 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
         if (dialog.getWindow() != null) {
             int width = (int) (getResources().getDisplayMetrics().widthPixels * 0.90);
             dialog.getWindow().setLayout(width, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
+            dialog.getWindow().setGravity(android.view.Gravity.CENTER);
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
         }
         dialog.show();
     }
 
+    private com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager editorRewardTimerManager;
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (editorRewardTimerManager == null) {
+            editorRewardTimerManager = new com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager(this);
+        }
+        editorRewardTimerManager.resumeTimer();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        if (editorRewardTimerManager != null) {
+            editorRewardTimerManager.pauseTimer();
+        }
+    }
+
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (editorRewardTimerManager != null) {
+            editorRewardTimerManager.destroy();
+        }
         dismissMaterialDialog();
     }
 }

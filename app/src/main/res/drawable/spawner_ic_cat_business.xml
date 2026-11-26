@@ -1,0 +1,57 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Handle -->
+    <path
+        android:strokeColor="#0D47A1"
+        android:strokeWidth="2.5"
+        android:strokeLineCap="round"
+        android:pathData="M12,10 V7.5 C12,5.8 20,5.8 20,7.5 V10" />
+    <path
+        android:strokeColor="#1E88E5"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:pathData="M12,10 V7.5 C12,6.2 20,6.2 20,7.5 V10" />
+
+    <!-- Briefcase Body Shadow -->
+    <path
+        android:fillColor="#0D47A1"
+        android:pathData="M5,10 H27 C28.1,10 29,10.9 29,12 V25 C29,26.7 27.7,28 26,28 H6 C4.3,28 3,26.7 3,25 V12 C3,10.9 3.9,10 5,10 Z" />
+
+    <!-- Briefcase Body Front -->
+    <path
+        android:fillColor="#1976D2"
+        android:pathData="M5,10 H27 C28.1,10 29,10.9 29,12 V24 C29,25.7 27.7,27 26,27 H6 C4.3,27 3,25.7 3,24 V12 C3,10.9 3.9,10 5,10 Z" />
+
+    <!-- Briefcase Top Flap -->
+    <path
+        android:fillColor="#2196F3"
+        android:pathData="M3,11 H29 V17 L19,21 C17,21.8 15,21.8 13,21 L3,17 Z" />
+
+    <!-- Flap Bottom Edge Highlight -->
+    <path
+        android:strokeColor="#64B5F6"
+        android:strokeWidth="1"
+        android:pathData="M3,17 L13,21 C15,21.8 17,21.8 19,21 L29,17" />
+
+    <!-- Center Golden Lock / Clasp -->
+    <path
+        android:fillColor="#FFA000"
+        android:pathData="M14,19 H18 V23 H14 Z" />
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M14.5,19.5 H17.5 V22.5 H14.5 Z" />
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M15.5,20.5 H16.5 V21.5 H15.5 Z" />
+
+    <!-- Corner Protectors Left & Right -->
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M3,23 C3,25.2 4.8,27 7,27 V24 H5 V22 H3 V23 Z" />
+    <path
+        android:fillColor="#FFC107"
+        android:pathData="M29,23 C29,25.2 27.2,27 25,27 V24 H27 V22 H29 V23 Z" />
+</vector>

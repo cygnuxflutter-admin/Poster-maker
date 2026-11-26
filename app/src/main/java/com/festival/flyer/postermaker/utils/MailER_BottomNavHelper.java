@@ -49,42 +49,60 @@ public class MailER_BottomNavHelper {
         }
 
         // Set listeners
-        tabHome.setOnClickListener(v -> MyApplication.showInterstitialAd(activity, () -> {
-            if (activeTabId != R.id.tab_home) {
-                Intent intent = new Intent(activity, MailER_PosterMainActivity.class);
-                intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                activity.startActivity(intent);
-                activity.finish();
-            }
-        }));
+        String currentScreen = MailER_AnalyticsManager.getNormalizedScreenName(activity);
 
-        tabExplore.setOnClickListener(v -> MyApplication.showInterstitialAd(activity, () -> {
-            if (activeTabId != R.id.tab_explore) {
-                Intent intent = new Intent(activity, MailER_TemplateSelectionActivity.class);
-                activity.startActivity(intent);
-            }
-        }));
+        tabHome.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_home", currentScreen);
+            MyApplication.showInterstitialAd(activity, () -> {
+                if (activeTabId != R.id.tab_home) {
+                    Intent intent = new Intent(activity, MailER_PosterMainActivity.class);
+                    intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                    activity.startActivity(intent);
+                    activity.finish();
+                }
+            });
+        });
 
-        tabCreate.setOnClickListener(v -> MyApplication.showInterstitialAd(activity, () -> {
-            if (activeTabId != R.id.tab_create) {
-                Intent intent = new Intent(activity, MailER_CreateActivity.class);
-                activity.startActivity(intent);
-            }
-        }));
+        tabExplore.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_explore", currentScreen);
+            MyApplication.showInterstitialAd(activity, () -> {
+                if (activeTabId != R.id.tab_explore) {
+                    com.festival.flyer.postermaker.controller.MailER_TemplateSelectionController.currentSelectedCategoryIndex = 0;
+                    Intent intent = new Intent(activity, MailER_TemplateSelectionActivity.class);
+                    activity.startActivity(intent);
+                }
+            });
+        });
 
-        tabCreations.setOnClickListener(v -> MyApplication.showInterstitialAd(activity, () -> {
-            if (activeTabId != R.id.tab_creations) {
-                Intent intent = new Intent(activity, com.festival.flyer.postermaker.activities.MailER_BackgroundSelectionActivity.class);
-                activity.startActivity(intent);
-            }
-        }));
+        tabCreate.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_create", currentScreen);
+            MyApplication.showInterstitialAd(activity, () -> {
+                if (activeTabId != R.id.tab_create) {
+                    Intent intent = new Intent(activity, MailER_CreateActivity.class);
+                    activity.startActivity(intent);
+                }
+            });
+        });
 
-        tabSettings.setOnClickListener(v -> MyApplication.showInterstitialAd(activity, () -> {
-            if (activeTabId != R.id.tab_settings) {
-                Intent intent = new Intent(activity, MailER_SettingsActivity.class);
-                activity.startActivity(intent);
-            }
-        }));
+        tabCreations.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_backgrounds", currentScreen);
+            MyApplication.showInterstitialAd(activity, () -> {
+                if (activeTabId != R.id.tab_creations) {
+                    Intent intent = new Intent(activity, com.festival.flyer.postermaker.activities.MailER_BackgroundSelectionActivity.class);
+                    activity.startActivity(intent);
+                }
+            });
+        });
+
+        tabSettings.setOnClickListener(v -> {
+            MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_settings", currentScreen);
+            MyApplication.showInterstitialAd(activity, () -> {
+                if (activeTabId != R.id.tab_settings) {
+                    Intent intent = new Intent(activity, MailER_SettingsActivity.class);
+                    activity.startActivity(intent);
+                }
+            });
+        });
     }
 
     private static void setTabState(Activity activity, int iconId, int textId, boolean isActive) {

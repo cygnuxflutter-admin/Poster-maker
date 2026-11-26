@@ -17,4 +17,11 @@
     <style name="UCropTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
     </style>
+
+    <style name="Theme.AppLoading" parent="Theme.PosterMaker">
+        <item name="android:windowBackground">#FAFAFC</item>
+        <item name="android:statusBarColor" tools:targetApi="l">#FAFAFC</item>
+        <item name="android:windowLightStatusBar" tools:targetApi="m">true</item>
+        <item name="android:windowOptOutEdgeToEdgeEnforcement">true</item>
+    </style>
 </resources>

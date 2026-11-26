@@ -4,28 +4,42 @@
     android:id="@+id/ll_tab_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_margin="@dimen/_6sdp"
-    android:background="@drawable/spawner_tab_pill_selector"
+    android:layout_margin="@dimen/_5sdp"
+    android:background="@drawable/spawner_bg_category_grid_card"
     android:gravity="center"
     android:orientation="vertical"
-    android:padding="@dimen/_14sdp"
+    android:paddingStart="@dimen/_8sdp"
+    android:paddingEnd="@dimen/_8sdp"
+    android:paddingTop="@dimen/_14sdp"
+    android:paddingBottom="@dimen/_12sdp"
     android:clickable="true"
     android:focusable="true">
 
-    <ImageView
-        android:id="@+id/iv_tab_thumbnail"
-        android:layout_width="@dimen/_28sdp"
-        android:layout_height="@dimen/_28sdp"
-        android:layout_marginBottom="@dimen/_6sdp"
-        android:scaleType="centerCrop"
-        android:visibility="gone" />
+    <!-- Circular Icon Container matching Section 3 on Home -->
+    <FrameLayout
+        android:id="@+id/fl_tab_emoji_container"
+        android:layout_width="@dimen/_44sdp"
+        android:layout_height="@dimen/_44sdp"
+        android:layout_marginBottom="@dimen/_8sdp"
+        android:duplicateParentState="true"
+        android:background="@drawable/spawner_bg_category_grid_icon_circle">
 
-    <TextView
-        android:id="@+id/tv_tab_emoji"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="@dimen/_6sdp"
-        android:textSize="@dimen/_24ssp" />
+        <ImageView
+            android:id="@+id/iv_tab_thumbnail"
+            android:layout_width="@dimen/_36sdp"
+            android:layout_height="@dimen/_36sdp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tv_tab_emoji"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:textSize="@dimen/_20ssp"
+            android:includeFontPadding="false" />
+    </FrameLayout>
 
     <TextView
         android:id="@+id/tv_tab_text"
@@ -33,9 +47,10 @@
         android:layout_height="wrap_content"
         android:fontFamily="@font/spawner_visbyroundcf_bold"
         android:gravity="center"
-        android:textColor="#21005D"
+        android:textColor="#1C1C1E"
         android:textSize="@dimen/_11ssp"
         android:maxLines="2"
         android:minLines="2"
-        android:ellipsize="end" />
+        android:ellipsize="end"
+        android:includeFontPadding="false" />
 </LinearLayout>

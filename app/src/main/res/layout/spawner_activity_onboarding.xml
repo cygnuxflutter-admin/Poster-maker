@@ -29,7 +29,8 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_centerInParent="true"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:visibility="gone">
             <View android:id="@+id/prog1" android:layout_width="@dimen/_20sdp" android:layout_height="@dimen/_4sdp" android:background="@color/accent_purple" android:layout_marginEnd="@dimen/_4sdp"/>
             <View android:id="@+id/prog2" android:layout_width="@dimen/_20sdp" android:layout_height="@dimen/_4sdp" android:background="#E0E0E0" android:layout_marginEnd="@dimen/_4sdp"/>
             <View android:id="@+id/prog3" android:layout_width="@dimen/_20sdp" android:layout_height="@dimen/_4sdp" android:background="#E0E0E0"/>
@@ -1565,18 +1566,34 @@
             </com.facebook.shimmer.ShimmerFrameLayout>
         </RelativeLayout>
 
-        <androidx.appcompat.widget.AppCompatButton
-            android:id="@+id/btnContinue"
+        <FrameLayout
+            android:id="@+id/flContinueButton"
             android:layout_width="match_parent"
             android:layout_height="@dimen/_45sdp"
             android:layout_marginHorizontal="@dimen/_16sdp"
-            android:layout_marginBottom="@dimen/_16sdp"
-            android:background="@drawable/bg_onboarding_btn"
-            android:text="Continue &#x2192;"
-            android:textAllCaps="false"
-            android:textColor="@color/white"
-            android:textSize="@dimen/_14sdp"
-            android:fontFamily="@font/spawner_visbyroundcf_bold"
-            android:elevation="@dimen/_4sdp"/>
+            android:layout_marginBottom="@dimen/_16sdp">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnContinue"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_onboarding_btn"
+                android:text="Continue &#x2192;"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="@dimen/_14sdp"
+                android:fontFamily="@font/spawner_visbyroundcf_bold"
+                android:elevation="@dimen/_4sdp"/>
+
+            <ProgressBar
+                android:id="@+id/pbButtonLoading"
+                android:layout_width="@dimen/_22sdp"
+                android:layout_height="@dimen/_22sdp"
+                android:layout_gravity="center"
+                android:indeterminate="true"
+                android:indeterminateTint="@color/white"
+                android:elevation="@dimen/_5sdp"
+                android:visibility="gone"/>
+        </FrameLayout>
     </LinearLayout>
 </RelativeLayout>

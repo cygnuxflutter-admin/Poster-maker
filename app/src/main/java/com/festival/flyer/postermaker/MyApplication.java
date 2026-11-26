@@ -17,12 +17,14 @@ import com.facebook.ads.AudienceNetworkAds;
 import com.festival.flyer.postermaker.activities.MailER_SplashScreen;
 import com.festival.flyer.postermaker.adManager.MailER_AppOpenManager;
 import com.festival.flyer.postermaker.adManager.MailER_InterstitialAdManager;
+import com.google.android.gms.ads.AdRequest;
 import com.google.android.gms.ads.MobileAds;
 import com.google.android.gms.ads.RequestConfiguration;
 import com.onesignal.OneSignal;
 import com.onesignal.debug.LogLevel;
 
 import java.io.File;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -37,33 +39,59 @@ public class MyApplication extends android.app.Application {
     public static MyApplication mInstance;
 
     public static void showInterstitialAd(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
+        if (activity == null || activity.isFinishing()) {
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
         MailER_InterstitialAdManager manager = ((MyApplication) activity.getApplication()).getInterstitialAdManager();
         if (manager == null) {
             android.util.Log.e("[ADS_LOG]", "CRITICAL: InterstitialAdManager is NULL! loadInterstitialAd() was not called.");
-            onAdLoadInterface.onAdClose();
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
             return;
         }
         manager.showAdIfAvailable(activity, onAdLoadInterface);
     }
 
     public static void showInterstitialAdWithOutCount(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
+        if (activity == null || activity.isFinishing()) {
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
         MailER_InterstitialAdManager manager = ((MyApplication) activity.getApplication()).getInterstitialAdManager();
         if (manager == null) {
             android.util.Log.e("[ADS_LOG]", "CRITICAL: InterstitialAdManager is NULL! loadInterstitialAd() was not called.");
-            onAdLoadInterface.onAdClose();
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
             return;
         }
         manager.showInterstitialAd(activity, onAdLoadInterface);
     }
 
     public static void showEditInterstitialAd(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
+        if (activity == null || activity.isFinishing()) {
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
         MailER_InterstitialAdManager manager = ((MyApplication) activity.getApplication()).getInterstitialAdManager();
         if (manager == null) {
             android.util.Log.e("[ADS_LOG]", "CRITICAL: Edit InterstitialAdManager is NULL!");
-            onAdLoadInterface.onAdClose();
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
             return;
         }
         manager.showEDitAdIfAvailable(activity, onAdLoadInterface);
+    }
+
+    public static void showSearchInterstitialAd(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
+        if (activity == null || activity.isFinishing()) {
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
+        MailER_InterstitialAdManager manager = ((MyApplication) activity.getApplication()).getInterstitialAdManager();
+        if (manager == null) {
+            android.util.Log.e("[ADS_LOG]", "CRITICAL: Search InterstitialAdManager is NULL!");
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
+        manager.showSearchAdIfAvailable(activity, onAdLoadInterface);
     }
 
     public MailER_InterstitialAdManager getInterstitialAdManager() {
@@ -154,6 +182,22 @@ public class MyApplication extends android.app.Application {
         myApplication = this;
         context = this;
 
+
+        // Create Global Push Notification Channel (Android 8.0+)
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            android.app.NotificationChannel channel = new android.app.NotificationChannel(
+                    "postermaker_general",
+                    "Poster Maker Updates",
+                    android.app.NotificationManager.IMPORTANCE_HIGH
+            );
+            channel.setDescription("Poster Maker Push Notifications");
+            channel.enableVibration(true);
+            android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+            if (manager != null) {
+                manager.createNotificationChannel(channel);
+            }
+        }
+
         // OneSignal Initialization
         OneSignal.getDebug().setLogLevel(LogLevel.VERBOSE);
         OneSignal.initWithContext(this, "43959a09-0f52-41be-a5b7-eda74bdbc1b6");
@@ -171,6 +215,17 @@ public class MyApplication extends android.app.Application {
             context.startActivity(intent);
         });
 
+        if (BuildConfig.DEBUG) {
+            List<String> testDeviceIds = Arrays.asList(
+                    AdRequest.DEVICE_ID_EMULATOR,
+                    "9EB1C89D5458256B2C93F844BAAC93F5"
+            );
+            RequestConfiguration configuration = new RequestConfiguration.Builder()
+                    .setTestDeviceIds(testDeviceIds)
+                    .build();
+            MobileAds.setRequestConfiguration(configuration);
+        }
+
         MobileAds.initialize(this, initializationStatus -> Log.d(" AD", " poster open ad"));
 
         // Reward ad preload removed from here — now preloads only in screens that use reward ads
@@ -179,6 +234,17 @@ public class MyApplication extends android.app.Application {
         appOpenManager = new MailER_AppOpenManager(this);
 
         AudienceNetworkAds.initialize(this);
+
+        // Fetch & Print Firebase FCM Token prominently in Logcat
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
+            if (task.isSuccessful() && task.getResult() != null) {
+                String token = task.getResult();
+                android.util.Log.e("FCM_TOKEN", "🔥🔥🔥 FIREBASE FCM TOKEN: " + token);
+                android.util.Log.e("FCM_TOKEN", "TOKEN_ONLY: " + token);
+            } else {
+                android.util.Log.e("FCM_TOKEN", "Failed to get FCM Token: ", task.getException());
+            }
+        });
 
         // Global Network Monitor Registration
         com.festival.flyer.postermaker.utils.MailER_NetworkMonitor.getInstance().startMonitoring(this);
@@ -223,6 +289,12 @@ public class MyApplication extends android.app.Application {
             public void onActivityResumed(@NonNull Activity activity) {
                 currentActivity = activity;
                 applyScreenshotSecurity(activity);
+
+                // Comprehensive Screen View Analytics Tracking (Automatic & Deduplicated)
+                try {
+                    String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);
+                    com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenView(activity, screenName, activity.getClass().getSimpleName());
+                } catch (Exception ignored) {}
                 if (activity.getClass().getSimpleName().contains("Splash")) {
                     return;
                 }
@@ -247,21 +319,18 @@ public class MyApplication extends android.app.Application {
             @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {}
             @Override
             public void onActivityDestroyed(@NonNull Activity activity) {
+                if (activity.isFinishing()) {
+                    try {
+                        String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);
+                        com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(activity, screenName, null);
+                    } catch (Exception ignored) {}
+                }
                 if (currentActivity == activity) {
                     currentActivity = null;
                     dismissNoInternetDialog();
                 }
             }
         });
-
-        // Configure test device in debug mode for safe ad testing
-        // In release builds, this code is skipped and real ads are served
-        if (BuildConfig.DEBUG) {
-            List<String> testDeviceIds = Collections.singletonList("9EB1C89D5458256B2C93F844BAAC93F5");
-            RequestConfiguration configuration = new RequestConfiguration.Builder().setTestDeviceIds(testDeviceIds).build();
-            MobileAds.setRequestConfiguration(configuration);
-        }
-
     }
 
     public synchronized void showNoInternetDialog(@NonNull Activity activity) {
@@ -330,40 +399,15 @@ public class MyApplication extends android.app.Application {
 
     public String GetMainPath() {
         String folderName = getString(R.string.app_name);
-        String sPath = "";
-        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.Q) {
-            sPath = String.valueOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES));
-            File dir = new File(sPath);
-            if (dir.exists()) {
-                sPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES) + File.separator + folderName;
-                dir = new File(sPath);
-                dir.mkdirs();
-            } else {
-                sPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator + folderName;
-                dir = new File(sPath);
-                dir.mkdirs();
+        File extDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);
+        if (extDir != null) {
+            File appFolder = new File(extDir, folderName);
+            if (!appFolder.exists()) {
+                appFolder.mkdirs();
             }
-        } else {
-            sPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator + folderName;
-            File dir = new File(sPath);
-            if (!dir.exists()) {
-                dir.mkdirs();
-                if (!dir.exists()) {
-                    sPath = String.valueOf(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES));
-                    dir = new File(sPath);
-                    if (dir.exists()) {
-                        sPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES) + File.separator + folderName;
-                        dir = new File(sPath);
-                        dir.mkdirs();
-                    } else {
-                        sPath = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) + File.separator + folderName;
-                        dir = new File(sPath);
-                        dir.mkdirs();
-                    }
-                }
-            }
+            return appFolder.getAbsolutePath();
         }
-        return sPath;
+        return getFilesDir().getAbsolutePath() + File.separator + folderName;
     }
 
     public static Display getDefaultDisplay() {

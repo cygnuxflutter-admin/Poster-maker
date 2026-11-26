@@ -37,7 +37,14 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
-        findViewById(R.id.ic_back).setOnClickListener(v -> onBackPressed());
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_AllBackgroundsActivity.this, "all_backgrounds", "home_screen");
+                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_AllBackgroundsActivity.this, () -> finish());
+            }
+        });
+        findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         rvAllBg = findViewById(R.id.rv_all_bg);
         tvNoData = findViewById(R.id.tv_no_data);
@@ -53,9 +60,10 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
 
         DisplayMetrics displayMetrics = new DisplayMetrics();
         getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
-        float screenDensity = getResources().getDisplayMetrics().density;
         int screenWidth = displayMetrics.widthPixels;
-        int cellWidth = (int) (screenWidth - (42 * screenDensity)) / 2;
+        int pad = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._12sdp);
+        int cardMargin = getResources().getDimensionPixelSize(com.intuit.sdp.R.dimen._4sdp);
+        int cellWidth = (screenWidth - (2 * pad) - (4 * cardMargin)) / 2;
         int cellHeight = (700 * cellWidth) / 507;
 
         adapter = new MailER_BackgroundChildAdapter(this, allImages, cellWidth, cellHeight, (path, premium) -> {
@@ -71,9 +79,13 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
                 intent.putExtra("cat_name", "All Backgrounds");
                 intent.putExtra("selected_position", pos);
                 intent.putExtra("selected_path", path);
+                intent.putExtra("is_initially_unlocked", com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(this, path));
+                intent.putExtra("is_rewarded", false);
                 MailER_BackgroundPreviewActivity.tempBgList = allImages;
                 intent.putExtra("bg_list", allImages);
-                startActivity(intent);
+                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(this, () -> {
+                    startActivity(intent);
+                });
             } else {
                 Toast.makeText(this, "Make sure you are connected to internet!!", Toast.LENGTH_SHORT).show();
             }
@@ -100,5 +112,13 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
             rvAllBg.setVisibility(View.VISIBLE);
         }
         adapter.notifyDataSetChanged();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (adapter != null) {
+            adapter.notifyDataSetChanged();
+        }
     }
 }

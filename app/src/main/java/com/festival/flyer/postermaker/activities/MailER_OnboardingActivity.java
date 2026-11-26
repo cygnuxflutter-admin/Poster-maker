@@ -27,10 +27,12 @@ import android.widget.RelativeLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ViewFlipper;
+import android.widget.ProgressBar;
 
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
+import android.util.Log;
 import android.view.ViewGroup;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
@@ -62,7 +64,12 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     private MailER_PreferenceClass preferenceClass;
     private FirebaseAnalytics mFirebaseAnalytics;
 
-    private int currentStep = 0;
+    protected int currentStep = 0;
+    protected int getInitialStep() {
+        return 0;
+    }
+    private long lastContinueClickTime = 0;
+    private boolean isProcessingStep = false;
     private String selectedPersona = "";
     private ArrayList<String> selectedInterests = new ArrayList<>();
     private ArrayList<String> selectedBackgrounds = new ArrayList<>();
@@ -202,6 +209,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
         preferenceClass = new MailER_PreferenceClass(this);
         mFirebaseAnalytics = FirebaseAnalytics.getInstance(this);
+        currentStep = getIntent().getIntExtra("step", getInitialStep());
 
         viewFlipper = findViewById(R.id.viewFlipper);
         prog1 = findViewById(R.id.prog1);
@@ -221,9 +229,26 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
         findViewById(R.id.btnContinue).setOnClickListener(v -> nextStep());
         
-        ivBack.setOnClickListener(v -> prevStep());
+        ivBack.setOnClickListener(v -> {
+            if (!isProcessingStep) {
+                prevStep();
+            }
+        });
+
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (currentStep > 0) {
+                    prevStep();
+                } else {
+                    com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackAppExit(MailER_OnboardingActivity.this, "onboarding_step_1", true);
+                    finish();
+                }
+            }
+        });
 
         // Preload Interstitial ad for Onboarding Continue buttons
+        boolean shouldPreloadOnboardingInter = true;
         try {
             JSONObject configObj = getOnboardingConfigJson();
             if (configObj != null) {
@@ -235,19 +260,44 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 }
                 boolean onboardingInterEnabled = configObj.optBoolean("is_interstitial_enabled", configObj.optBoolean("interstitial_enabled", true));
                 preferenceClass.setBoolean("is_onboarding_inter_enabled", onboardingInterEnabled);
+
+                if (!onboardingInterEnabled) {
+                    shouldPreloadOnboardingInter = false;
+                } else {
+                    boolean anyNextInter = false;
+                    for (int s = 1; s <= 3; s++) {
+                        String sk = "onboarding_" + s;
+                        if (configObj.has(sk)) {
+                            JSONObject so = configObj.optJSONObject(sk);
+                            if (so != null && (so.optBoolean("next_interstitial", false) || so.optBoolean("show_interstitial", false) || so.optBoolean("interstitial_enabled", false))) {
+                                anyNextInter = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!anyNextInter && configObj.has("onboarding_1")) {
+                        shouldPreloadOnboardingInter = false;
+                    }
+                }
+            } else {
+                shouldPreloadOnboardingInter = getOnboardingConfigBool("is_onboarding_inter_enabled", true);
             }
         } catch (Exception ignored) {}
 
-        ((MyApplication) getApplication()).loadInterstitialAd();
+        if (shouldPreloadOnboardingInter && currentStep == 0) {
+            ((MyApplication) getApplication()).loadInterstitialAd();
+        }
 
         updateUI();
 
         // Prompt permissions as soon as the first onboarding screen appears
-        new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) {
-                requestOnboardingPermissions();
-            }
-        }, 500);
+        if (currentStep == 0) {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                if (!isFinishing() && !isDestroyed()) {
+                    requestOnboardingPermissions();
+                }
+            }, 500);
+        }
     }
 
     private void requestOnboardingPermissions() {
@@ -265,18 +315,12 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                 permissionsNeeded.add(Manifest.permission.POST_NOTIFICATIONS);
             }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-                permissionsNeeded.add(Manifest.permission.READ_MEDIA_IMAGES);
-            }
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 permissionsNeeded.add(Manifest.permission.CAMERA);
             }
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
                 permissionsNeeded.add(Manifest.permission.READ_EXTERNAL_STORAGE);
-            }
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                permissionsNeeded.add(Manifest.permission.WRITE_EXTERNAL_STORAGE);
             }
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                 permissionsNeeded.add(Manifest.permission.CAMERA);
@@ -292,7 +336,24 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         return dp * getResources().getDisplayMetrics().density;
     }
 
-    private void nextStep() {
+    private synchronized void nextStep() {
+        long currentTime = android.os.SystemClock.elapsedRealtime();
+        if (currentTime - lastContinueClickTime < 1500) {
+            Log.d("[ADS_LOG]", "⚠️ Rapid tap ignored on Continue button.");
+            return;
+        }
+        if (isProcessingStep) {
+            Log.d("[ADS_LOG]", "⚠️ Onboarding action already in progress, ignoring duplicate tap.");
+            return;
+        }
+        lastContinueClickTime = currentTime;
+        isProcessingStep = true;
+
+        View btnContinue = findViewById(R.id.btnContinue);
+        if (btnContinue != null) {
+            btnContinue.setEnabled(false);
+        }
+
         if (currentStep == 0) {
             if (selectedPersona == null || selectedPersona.isEmpty()) {
                 switch (carouselIndex) {
@@ -385,19 +446,55 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         }
     }
 
+    private void showButtonLoading(boolean show) {
+        runOnUiThread(() -> {
+            androidx.appcompat.widget.AppCompatButton btnContinue = findViewById(R.id.btnContinue);
+            ProgressBar pbButtonLoading = findViewById(R.id.pbButtonLoading);
+            if (show) {
+                if (btnContinue != null) {
+                    btnContinue.setText("");
+                    btnContinue.setEnabled(false);
+                }
+                if (pbButtonLoading != null) {
+                    pbButtonLoading.setVisibility(View.VISIBLE);
+                }
+            } else {
+                if (pbButtonLoading != null) {
+                    pbButtonLoading.setVisibility(View.GONE);
+                }
+                if (btnContinue != null) {
+                    btnContinue.setEnabled(true);
+                    if (currentStep == 2) {
+                        btnContinue.setText("Start Creating \u2192");
+                    } else {
+                        btnContinue.setText("Continue \u2192");
+                    }
+                }
+            }
+        });
+    }
+
     private void showOnboardingInterstitialThenProceed() {
+        showButtonLoading(true);
         MyApplication.showInterstitialAdWithOutCount(this, new MailER_InterstitialAdManager.OnAdLoadInterface() {
             @Override
             public void onAdClose() {
+                showButtonLoading(false);
                 proceedToNext();
             }
         });
     }
 
     private void proceedToNext() {
-        if (currentStep < 2) {
-            currentStep++;
-            updateUI();
+        showButtonLoading(false);
+        if (currentStep == 0) {
+            Intent intent = new Intent(this, MailER_Onboarding2Activity.class);
+            intent.putExtra("step", 1);
+            startActivity(intent);
+        } else if (currentStep == 1) {
+            Intent intent = new Intent(this, MailER_Onboarding3Activity.class);
+            intent.putExtra("step", 2);
+            startActivity(intent);
         } else {
             finishOnboarding();
         }
@@ -439,8 +536,10 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
     private void prevStep() {
         if (currentStep > 0) {
-            currentStep--;
-            updateUI();
+            String fromStep = "onboarding_step_" + (currentStep + 1);
+            String toStep = "onboarding_step_" + currentStep;
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(this, fromStep, toStep);
+            finish();
         }
     }
 
@@ -489,6 +588,19 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         }
 
         if (showNative) {
+            // Keep already loaded Native Ad across steps (prevents burst requests & flicker after Interstitial)
+            if (MailER_NativeAdUtil.hasLoadedNativeAdView(nativeAdContainer)) {
+                Log.d("[ADS_LOG]", "♻️ Onboarding Native Ad already loaded in container. Keeping existing ad across steps.");
+                rlOnboardingNative.setVisibility(View.VISIBLE);
+                nativeAdContainer.setVisibility(View.VISIBLE);
+                if (nativeShimmerContainer != null) {
+                    nativeShimmerContainer.stopShimmer();
+                    nativeShimmerContainer.setVisibility(View.GONE);
+                    nativeShimmerContainer.hideShimmer();
+                }
+                return;
+            }
+
             rlOnboardingNative.setVisibility(View.VISIBLE);
             if (nativeAdContainer != null) {
                 nativeAdContainer.removeAllViews();
@@ -609,6 +721,14 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     private void updateUI() {
         viewFlipper.setDisplayedChild(currentStep);
 
+        // Track each onboarding step as a distinct screen view
+        String stepScreen = "onboarding_step_" + (currentStep + 1);
+        com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenView(this, stepScreen, "OnboardingStep" + (currentStep + 1));
+
+        View llProgress = findViewById(R.id.llProgress);
+        if (llProgress != null) {
+            llProgress.setVisibility(View.GONE);
+        }
         prog1.setBackgroundColor(currentStep >= 0 ? Color.parseColor("#7B2FF7") : Color.parseColor("#E0E0E0"));
         prog2.setBackgroundColor(currentStep >= 1 ? Color.parseColor("#7B2FF7") : Color.parseColor("#E0E0E0"));
         prog3.setBackgroundColor(currentStep >= 2 ? Color.parseColor("#7B2FF7") : Color.parseColor("#E0E0E0"));
@@ -1252,6 +1372,8 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
     private void finishOnboarding() {
         preferenceClass.setRateSubmited("isOnboardingDone", true);
+        preferenceClass.setInt("interstitial_daily_count", 0);
+        preferenceClass.setInt("interstitial_hourly_count", 0);
         preferenceClass.setDataType("user_persona", selectedPersona);
         preferenceClass.setDataType("user_interests", android.text.TextUtils.join(",", selectedInterests));
         preferenceClass.setDataType("user_backgrounds", android.text.TextUtils.join(",", selectedBackgrounds));
@@ -1273,6 +1395,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         bundle.putString("interests", interestsStr);
         bundle.putString("backgrounds", bgStr);
         mFirebaseAnalytics.logEvent("onboarding_complete", bundle);
+        com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackGenericEvent(this, com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.EVENT_ONBOARDING_COMPLETED, bundle);
 
         // Loading Screen Handling after Onboarding via Remote Config
         boolean isLoadingScreenEnabled = true;
@@ -1298,8 +1421,9 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
         if (isLoadingScreenEnabled) {
             Intent intent = new Intent(this, MailER_AppLoadingActivity.class);
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
             startActivity(intent);
-            finish();
+            finishAffinity();
         } else {
             navigateToMain();
         }
@@ -1307,8 +1431,9 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
 
     private void navigateToMain() {
         Intent intent = new Intent(this, MailER_PosterMainActivity.class);
+        intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         startActivity(intent);
-        finish();
+        finishAffinity();
     }
 
     private void initScreen2Views() {
@@ -2411,6 +2536,12 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        isProcessingStep = false;
+        showButtonLoading(false);
+        View btnContinue = findViewById(R.id.btnContinue);
+        if (btnContinue != null) {
+            btnContinue.setEnabled(true);
+        }
         if (currentStep == 0 && isScreen1ViewsBound) {
             startContinuousFloating();
             startAutoCarousel();
@@ -2440,6 +2571,9 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         stopScreen1Animations();
         stopScreen2Animations();
         stopScreen3Animations();
+        if (nativeAdContainer != null) {
+            MailER_NativeAdUtil.destroyNativeAd(nativeAdContainer);
+        }
         super.onDestroy();
     }
 }

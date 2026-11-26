@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.festival.flyer.postermaker.R;
+import com.festival.flyer.postermaker.utils.MailER_AnalyticsManager;
 import com.festival.flyer.postermaker.adapter.MailER_CategoryTabAdapter;
 import com.festival.flyer.postermaker.controller.MailER_TemplateSelectionController;
 import com.festival.flyer.postermaker.model.MailER_PosterModel;
@@ -39,8 +40,16 @@ public class MailER_AllCategoriesActivity extends AppCompatActivity {
             getSupportActionBar().hide();
         }
 
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_AllCategoriesActivity.this, "all_categories", "home_screen");
+                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_AllCategoriesActivity.this, () -> finish());
+            }
+        });
+
         ImageView icBack = findViewById(R.id.ic_back);
-        icBack.setOnClickListener(v -> finish());
+        icBack.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
         llTitleView = findViewById(R.id.ll_title_view);
         llSearchView = findViewById(R.id.ll_search_view);
@@ -53,11 +62,18 @@ public class MailER_AllCategoriesActivity extends AppCompatActivity {
             icSearchToggle.setVisibility(View.GONE);
             llSearchView.setVisibility(View.VISIBLE);
             etSearch.requestFocus();
-            // Show keyboard if needed
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.showSoftInput(etSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+            }
         });
         
         icCloseSearch.setOnClickListener(v -> {
             etSearch.setText("");
+            android.view.inputmethod.InputMethodManager imm = (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(etSearch.getWindowToken(), 0);
+            }
             llSearchView.setVisibility(View.GONE);
             llTitleView.setVisibility(View.VISIBLE);
             icSearchToggle.setVisibility(View.VISIBLE);
@@ -96,6 +112,7 @@ public class MailER_AllCategoriesActivity extends AppCompatActivity {
         }
 
         adapter = new MailER_CategoryTabAdapter(this, filteredList, true, (position, model) -> {
+            MailER_AnalyticsManager.getInstance().trackCategorySelected(this, model.getCat_id(), model.getCat_name(), "all_categories");
             int actualIndex = -1;
             if (MailER_TemplateSelectionController.allCategoriesData != null) {
                 for (int i = 0; i < MailER_TemplateSelectionController.allCategoriesData.size(); i++) {

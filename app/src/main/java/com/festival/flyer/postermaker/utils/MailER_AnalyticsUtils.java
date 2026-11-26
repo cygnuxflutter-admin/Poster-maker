@@ -31,8 +31,15 @@ public class MailER_AnalyticsUtils {
     }
 
     public static void logPosterShare(Context context, String shareType, String screenName) {
+        logPosterShare(context, 0, null, shareType, screenName);
+    }
+
+    public static void logPosterShare(Context context, int templateId, String posterName, String shareType, String screenName) {
         if (context == null) return;
+        MailER_AnalyticsManager.getInstance().trackPosterShare(context, templateId, posterName, shareType, screenName);
         Bundle bundle = new Bundle();
+        if (templateId > 0) bundle.putInt("template_id", templateId);
+        if (posterName != null) bundle.putString("poster_name", posterName);
         bundle.putString("share_type", shareType);
         bundle.putString("screen_name", screenName);
         FirebaseAnalytics.getInstance(context).logEvent("poster_share", bundle);

@@ -76,7 +76,7 @@ public class MailER_DynamicHeroAdapter extends RecyclerView.Adapter<MailER_Dynam
                 })
                 .into(holder.ivBanner);
 
-        holder.itemView.setOnClickListener(v -> {
+        com.festival.flyer.postermaker.utils.MailER_TouchFeedbackHelper.attachSpringTouch(holder.itemView, v -> {
             if (listener != null) {
                 listener.onItemClick(model);
             }

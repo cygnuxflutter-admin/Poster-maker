@@ -1,0 +1,63 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="32"
+    android:viewportHeight="32">
+    <!-- Bag Handle Shadow / Back -->
+    <path
+        android:strokeColor="#C2185B"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M12,13 C12,7.5 20,7.5 20,13" />
+    
+    <!-- Bag Handle Front -->
+    <path
+        android:strokeColor="#F48FB1"
+        android:strokeWidth="2.2"
+        android:strokeLineCap="round"
+        android:pathData="M12.5,13 C12.5,8.5 19.5,8.5 19.5,13" />
+
+    <!-- Shopping Bag Body Shadow -->
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M7,12 L25,12 C26.1,12 27,12.9 26.8,14 L25.2,27 C25,28.1 24.1,29 23,29 L9,29 C7.9,29 7,28.1 6.8,27 L5.2,14 C5,12.9 5.9,12 7,12 Z" />
+
+    <!-- Shopping Bag Main Body -->
+    <path
+        android:fillColor="#E91E63"
+        android:pathData="M7.5,12.5 L24.5,12.5 C25.5,12.5 26.3,13.3 26.2,14.3 L24.7,26.5 C24.6,27.4 23.8,28.2 22.8,28.2 L9.2,28.2 C8.2,28.2 7.4,27.4 7.3,26.5 L5.8,14.3 C5.7,13.3 6.5,12.5 7.5,12.5 Z" />
+
+    <!-- Bag Left 3D Fold Highlight -->
+    <path
+        android:fillColor="#F06292"
+        android:pathData="M7.5,12.5 L12,12.5 L10.5,28.2 L9.2,28.2 C8.2,28.2 7.4,27.4 7.3,26.5 L5.8,14.3 C5.7,13.3 6.5,12.5 7.5,12.5 Z" />
+
+    <!-- Discount Tag / Percent Badge -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M16,16 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
+    <path
+        android:fillColor="#FFE082"
+        android:pathData="M16,16 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+
+    <!-- Bold % Symbol -->
+    <!-- Slash -->
+    <path
+        android:strokeColor="#C2185B"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:pathData="M18,13.5 L14,18.5" />
+    <!-- Top-left Dot -->
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M14.2,14.5 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+    <!-- Bottom-right Dot -->
+    <path
+        android:fillColor="#C2185B"
+        android:pathData="M17.8,17.5 m-1,0 a1,1 0 1,0 2,0 a1,1 0 1,0 -2,0" />
+
+    <!-- Sparkle on Right -->
+    <path
+        android:fillColor="#FFD54F"
+        android:pathData="M27,8 l0.6,1.4 1.4,0.6 -1.4,0.6 -0.6,1.4 -0.6,-1.4 -1.4,-0.6 1.4,-0.6 z" />
+</vector>

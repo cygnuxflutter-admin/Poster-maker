@@ -74,10 +74,19 @@ public class MailER_ShareActivity extends AppCompatActivity implements View.OnCl
         });
 
 
+        getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_ShareActivity.this, () -> finish());
+            }
+        });
         findByID();
         setImage();
 
-        ic_back.setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
+        ic_back.setOnClickListener(v -> {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(this, "share_screen", "previous");
+            getOnBackPressedDispatcher().onBackPressed();
+        });
 
         ic_print_ll.setOnClickListener(this);
         iv_whatsapp.setOnClickListener(this);
@@ -104,7 +113,7 @@ public class MailER_ShareActivity extends AppCompatActivity implements View.OnCl
 //        rateSubmit = preferenceClass.getRateSubmited("rateSubmitted");
 //        MyApplication.getInstance().appReview(MailER_ShareActivity.this);
 
-//        rate_buttonNext();
+com.festival.flyer.postermaker.utils.MailER_RatingManager.showRateDialogIfEligible(this);
     }
 
     private void findByID() {
@@ -181,17 +190,25 @@ public class MailER_ShareActivity extends AppCompatActivity implements View.OnCl
 //            }
 //        }
 
+        String posterName = (imagePath != null) ? new File(imagePath).getName() : "poster_export";
+
         if (id == R.id.ic_print_ll) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "print", "share_screen");
             printImage();
         } else if (id == R.id.iv_whatsapp) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "whatsapp", "share_screen");
             shareIntent("com.whatsapp", "WhatsApp app isn't found!", false);
         } else if (id == R.id.iv_facebook) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "facebook", "share_screen");
             shareIntent("com.facebook.katana", "Facebook app isn't found!", false);
         } else if (id == R.id.iv_instagram) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "instagram", "share_screen");
             shareIntent("com.instagram.android", "Instagram app isn't found!", false);
         } else if (id == R.id.ic_twitter) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "twitter", "share_screen");
             shareIntent("com.twitter.android", "Twitter app isn't found!", false);
         } else if (id == R.id.iv_more) {
+            com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logPosterShare(this, 0, posterName, "system_chooser", "share_screen");
             shareIntent("", "", true);
         }
     }
