@@ -48,10 +48,16 @@ public class MailER_AppIconManager {
             // If standalone Remote Config `festival_schedule` was fetched, cache it for offline 12h job checks;
             // otherwise inject cached standalone schedule into root if root lacks one.
             try {
-                String rcSched = com.google.firebase.remoteconfig.FirebaseRemoteConfig
-                        .getInstance().getString("festival_schedule");
+                com.google.firebase.remoteconfig.FirebaseRemoteConfig frc =
+                        com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+                boolean hasSchedKey = frc.getKeysByPrefix("festival_schedule").contains("festival_schedule");
+                String rcSched = hasSchedKey ? frc.getString("festival_schedule") : "";
                 if (rcSched != null && !rcSched.trim().isEmpty()) {
                     sp.edit().putString(KEY_CACHED_SCHEDULE_JSON, rcSched.trim()).apply();
+                } else if (frc.getInfo().getFetchTimeMillis() > 0) {
+                    // Config was fetched and has no festival_schedule: it was removed on purpose. Forget the old
+                    // copy so an outdated schedule cannot keep switching the launcher icon.
+                    sp.edit().remove(KEY_CACHED_SCHEDULE_JSON).apply();
                 } else if (!root.has("festival_schedule")) {
                     String cachedSched = sp.getString(KEY_CACHED_SCHEDULE_JSON, "");
                     if (!cachedSched.isEmpty()) {

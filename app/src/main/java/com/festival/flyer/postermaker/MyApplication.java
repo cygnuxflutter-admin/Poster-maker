@@ -174,12 +174,40 @@ public class MyApplication extends android.app.Application {
     private Activity currentActivity;
     private android.app.Dialog noInternetDialog;
 
+    /**
+     * Banner lifecycle for every screen in one place: pause refresh when the screen is covered (screens in the back
+     * stack kept refreshing banners nobody could see), resume on return, destroy with the screen (most screens never
+     * destroyed their AdView). Pause/resume/destroy are safe to call more than once.
+     */
+    private static void forEachBanner(Activity activity, java.util.function.Consumer<com.google.android.gms.ads.AdView> action) {
+        try {
+            if (activity == null || activity.getWindow() == null) return;
+            if (activity.getClass().getName().contains("com.google.android.gms.ads")) return;
+            java.util.ArrayDeque<android.view.View> queue = new java.util.ArrayDeque<>();
+            queue.add(activity.getWindow().getDecorView());
+            while (!queue.isEmpty()) {
+                android.view.View v = queue.poll();
+                if (v instanceof com.google.android.gms.ads.AdView) {
+                    action.accept((com.google.android.gms.ads.AdView) v);
+                } else if (v instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup g = (android.view.ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) queue.add(g.getChildAt(i));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
     public static boolean isActivityInForegroundOrUnderAd(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
             return false;
         }
-        if (mInstance == null || mInstance.currentActivity == null) {
+        if (mInstance == null) {
             return true;
+        }
+        if (mInstance.currentActivity == null) {
+            // No started activity: the app is in the background (Gallery/Camera/Share/Home screen). A native ad that
+            // arrives now would get no impression, so report "not visible" and let the caller park it for reuse.
+            return false;
         }
         if (mInstance.currentActivity == activity) {
             return true;
@@ -312,6 +340,7 @@ public class MyApplication extends android.app.Application {
                     String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);
                     com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenView(activity, screenName, activity.getClass().getSimpleName());
                 } catch (Exception ignored) {}
+                forEachBanner(activity, com.google.android.gms.ads.AdView::resume);
                 if (activity.getClass().getSimpleName().contains("Splash")) {
                     return;
                 }
@@ -323,6 +352,7 @@ public class MyApplication extends android.app.Application {
             }
             @Override
             public void onActivityPaused(@NonNull Activity activity) {
+                forEachBanner(activity, com.google.android.gms.ads.AdView::pause);
                 if (currentActivity == activity) {
                     dismissNoInternetDialog();
                 }
@@ -336,6 +366,7 @@ public class MyApplication extends android.app.Application {
             @Override public void onActivitySaveInstanceState(@NonNull Activity activity, @NonNull Bundle outState) {}
             @Override
             public void onActivityDestroyed(@NonNull Activity activity) {
+                forEachBanner(activity, com.google.android.gms.ads.AdView::destroy);
                 if (activity.isFinishing()) {
                     try {
                         String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);

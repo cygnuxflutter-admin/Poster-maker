@@ -532,13 +532,8 @@ public class MailER_TemplateSelectionController {
 
         
 
-        // Re-inject More tab
-
-        MailER_PosterModel moreModel = new MailER_PosterModel("0", "", "More", new ArrayList<>());
-
-        int insertIndex = Math.min(3, filteredCategories.size());
-
-        filteredCategories.add(insertIndex, moreModel);
+        // No synthetic "More" page here: selectCategory() and All Categories compute indexes against
+        // allCategoriesData (which has none), so an injected page shifted every category after index 3 by one.
 
         
 
@@ -562,6 +557,7 @@ public class MailER_TemplateSelectionController {
 
 
 
+    private ViewPager.OnPageChangeListener tabsPageListener;
     public static int currentSelectedCategoryIndex = 0;
 
 
@@ -898,7 +894,10 @@ public class MailER_TemplateSelectionController {
 
         com.festival.flyer.postermaker.adapter.MailER_CategoryTabAdapter finalAdapter = adapter;
 
-        viewPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
+        // setupTabsIcons runs on every adapter refresh (cache, network, Pro toggle): replace the previous listener
+        // instead of adding another one each time.
+        if (tabsPageListener != null) viewPager.removeOnPageChangeListener(tabsPageListener);
+        tabsPageListener = new ViewPager.OnPageChangeListener() {
 
             @Override
 
@@ -930,7 +929,8 @@ public class MailER_TemplateSelectionController {
 
             public void onPageScrollStateChanged(int state) {}
 
-        });
+        };
+        viewPager.addOnPageChangeListener(tabsPageListener);
 
     }
 

@@ -1174,11 +1174,14 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
             }
 
             List<com.festival.flyer.postermaker.model.MailER_HomeCategoryModel> list = new ArrayList<>();
+            java.util.HashSet<Integer> seenIds = new java.util.HashSet<>();
             for (int i = 0; i < dataArray.length(); i++) {
                 JSONObject obj = dataArray.optJSONObject(i);
                 if (obj == null) continue;
                 int isActive = obj.optInt("is_active", 1);
                 if (isActive != 1) continue;
+                int itemId = obj.optInt("id", 0);
+                if (itemId > 0 && !seenIds.add(itemId)) continue; // same subcategory sent twice by the API
                 list.add(new com.festival.flyer.postermaker.model.MailER_HomeCategoryModel(
                         obj.optInt("id", 0),
                         obj.optString("name", ""),
@@ -1292,9 +1295,19 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         return R.drawable.spawner_ic_cat_festival;
     }
 
+    private long lastHomeCategoryClickAt = 0L;
+
     private void handleHomeCategoryClick(com.festival.flyer.postermaker.model.MailER_HomeCategoryModel item) {
+        // One navigation per second: a quick second tap used to open the category screen twice.
+        long nowMs = android.os.SystemClock.elapsedRealtime();
+        if (nowMs - lastHomeCategoryClickAt < 1000L) return;
+        lastHomeCategoryClickAt = nowMs;
         String actionType = item.getActionType().trim().toLowerCase(java.util.Locale.US);
-        if ("all_categories".equals(actionType) || "all_templates".equals(actionType) || "more".equals(actionType)) {
+        // A "More" tile that points at no category opens All Categories (it used to open the first category).
+        boolean isMoreTile = "more".equalsIgnoreCase(item.getName().trim())
+                && item.getCatId().trim().isEmpty() && item.getCatName().trim().isEmpty()
+                && !"url".equals(actionType);
+        if ("all_categories".equals(actionType) || "all_templates".equals(actionType) || "more".equals(actionType) || isMoreTile) {
             Intent intent = new Intent(MailER_PosterMainActivity.this, MailER_TemplateSelectionActivity.class);
             intent.putExtra("open_all_categories", true);
             MyApplication.showInterstitialAd(MailER_PosterMainActivity.this, () -> startActivity(intent));

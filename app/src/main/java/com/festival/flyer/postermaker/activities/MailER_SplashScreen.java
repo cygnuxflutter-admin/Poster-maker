@@ -427,6 +427,14 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+        // With the status bar hidden, Android letterboxes the camera-notch area in black by default (a black strip
+        // above the splash gradient on notch phones). Let the splash background draw behind the notch instead.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
+        }
+
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
 
 

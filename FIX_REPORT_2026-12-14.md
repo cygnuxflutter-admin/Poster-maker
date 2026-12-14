@@ -235,3 +235,63 @@ Not changed on purpose: duplicate analytics event names (renaming would break yo
 
 ### Your Firebase action (not code)
 Set `foreground_app_open.suppress_on_ad_click` and `suppress_on_intent` to **true** in both `postermaker` and `postermaker_paid`. While they are `false`, App Open can appear right after an ad click or a gallery/share return.
+
+---
+
+## 14. Festival theme, AdMob and subcategory audit (round 3)
+
+### Live Firebase configuration (what the app actually receives)
+- `festival_schedule.enabled = false`, so the date schedule is **off**. The theme then comes from `festival_theme` inside the user's config.
+- **Paid (`postermaker_paid`):** `festival_theme = {enabled: true, festival_key: christmas, app_icon: christmas}`, so paid users get the Christmas theme and Christmas launcher icon. Verified on the phone (theme prefs + enabled launcher alias).
+- **Organic (`postermaker`):** no `festival_theme`, so organic users get the normal theme and icon. If you want Christmas for everyone, add the same `festival_theme` block to `postermaker` (or enable `festival_schedule`).
+- Note: `screenshot_enabled: false` in paid blocks screenshots for paid users (intended setting).
+
+### Fixes
+| # | Area | Problem found | Fix |
+|---|---|---|---|
+| F1 | Festival icon | The launcher icon (activity-alias) was switched on *every* background, including a quick trip to Gallery/Camera/Share/an ad. Some launchers restart the app on a switch, so unsaved editor work could be lost. | Switch only on a real exit; temporary leaves are skipped (the next exit or the 12-hour job applies it). |
+| F2 | Festival theme/icon | If `festival_schedule` was missing in Firebase, the app used a **hard-coded** schedule (Christmas 22–27 Dec, New Year, Valentine) and an old cached copy, so removing the key did not turn festivals off. | The built-in schedule is now only a first-launch fallback before any config has arrived; once Firebase has delivered a config, a missing key means "no schedule". |
+| F3 | Splash UI | A **black strip** above the splash on notch phones (status bar hidden → notch area letterboxed). Visible on every theme. | Splash draws behind the notch (`SHORT_EDGES`). |
+| F4 | Onboarding UI | Screen 1 started with **Valentine** text ("Valentine Special", "Trending Romance", "Romantic Valentine & Festival Posters") over a Christmas poster until the carousel moved. | Initial text now matches the first (Christmas) slide. |
+| F5 | First-run | Camera permission was asked upfront in onboarding with no context. | Removed from onboarding; Create → Camera now asks at the moment of use (Background and Editor already did). |
+| A1 | Native ads | A native ad that finished loading while the app was in the background (Gallery/Camera/Home) or after its dialog was closed was attached to an invisible view → no impression. | Such ads are parked and reused by the next visible screen (existing recovery buffer). |
+| A2 | Interstitial | No expiry check: an ad older than 1 hour could be shown (fails / no impression). | Ads older than 55 min are discarded and the normal reload path runs. |
+| A3 | Interstitial | Preload at count−1 was skipped forever if that click fell in a cooldown (count held at target−1) → every later show waited for a fresh load. | Preload triggers at `>= count−1` (same frequency; only timing). Also for Search. |
+| A4 | Rewarded | A rewarded ad that loaded after the wait timeout was thrown away. | Kept for 55 min and used for the user's next reward request (no new request). |
+| A5 | Banners | Banners were never paused/destroyed on most screens; screens in the back stack kept refreshing. | Central pause/resume/destroy for every screen's banner. |
+| A6 | App Open | The "left for Gallery / ad click" timestamps were only cleared when an App Open ad was cached; otherwise they lingered and blocked the next preload for up to 2 min. | Cleared on every return. Also: the `foreground_app_open` setting now wins over a same-named root key. |
+| S1 | Subcategories | A quick double tap on a Home chip opened the category **twice** (two screens, counter +2). | 1-second guard on chips; app-wide, a duplicate call from the same screen within 400 ms is dropped instead of navigating again. |
+| S2 | Subcategories | A "More" tile from the API without `action_type` opened the first category. | Opens All Categories. |
+| S3 | Subcategories | The same subcategory id sent twice by the API created two chips. | De-duplicated by id. |
+| S4 | Templates | After the Pro toggle, a fake "More" page shifted every category after index 3 by one (opened the wrong/empty page); page listeners piled up. | Same fix as Backgrounds: no fake page, one listener. |
+| S5 | Subcategory tabs | `wedding_card` vs `Wedding Card` gave two identical-looking tabs; "Event Invitation" went to Party. | Keys normalized; invitation matched before party. |
+| U1 | Network errors | Offline poster open said "Something went wrong!!". | "Could not load this design. Please check your internet connection and try again." |
+
+Not changed (and why): Custom Category adapter rebuild (only reachable from the Make It Yours push target, which you asked to ignore); `create.interstitial.click_interval` is parsed but never used (wiring it would change module-wise frequency — your call); onboarding shows an interstitial on each Continue (3 in a row) — that is your onboarding config, flagged earlier as a policy risk; chip names are fixed-width with ellipsis (long future names are cut, not broken).
+
+### Device test results (Samsung SM-A325F, Android 13, debug build, Google test ads)
+| Test | Result |
+|---|---|
+| Paid user, live config | ✅ Christmas theme + Christmas launcher icon applied |
+| Organic user, live config | ✅ Normal theme + default icon; icon switched back from Christmas on exit, app not restarted |
+| Christmas / New Year / Valentine themes (test override, removed before commit) | ✅ Splash, Loading, Home header, particles, status bar, badges all correct; text readable; ads unaffected |
+| Splash black strip | ✅ Fixed (before/after captured) |
+| First-time user (data wiped, then restored from backup) | ✅ Splash → onboarding (notification prompt only) → Loading → Home, no crash |
+| Returning user | ✅ |
+| App Open: background → return | ✅ one ad, no extra request; banner not reloaded |
+| Gallery return / ad-click (browser) return with suppression **true** (test override) | ✅ no App Open, no preload request |
+| Same with your live values (**false**) | App Open shows — set both to `true` in Firebase to stop it |
+| Interstitial count via Home chips | ✅ click 3 preloads, click 4 shows the preloaded ad instantly, counter resets to 1 |
+| Triple-tap on a chip | ✅ one screen, one count |
+| New subcategory tabs (Christmas: All / Wishes / Party) | ✅ filter correctly; do not count as ad clicks |
+| Chip → category mapping (Festival→Christmas, Wedding→Wedding Anniversary) | ✅ by cat_id |
+| Offline (this app's network blocked) | ✅ cached config + Home from cache; poster download shows a clear error; no crash |
+| Create → Camera, permission granted / revoked | ✅ opens camera / asks at that moment |
+| Ad requests in final session | 14 requests, 14 loaded, 7 cache reuses, **0 duplicates** |
+| Crashes / ANRs | **0 / 0** |
+
+Not covered: other physical devices/screen sizes (one phone available; layouts use sdp units). I did not change display size or Wi-Fi because the phone was also being used by another tool at the time. The real (non-test) ad show rate needs a few days of AdMob data after release.
+
+### Your Firebase actions
+1. `foreground_app_open.suppress_on_intent` and `suppress_on_ad_click` → `true` (both configs).
+2. Decide whether organic users should get the Christmas theme (add `festival_theme` to `postermaker`).

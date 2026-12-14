@@ -373,12 +373,14 @@ public class MailER_TemplateFragment extends Fragment {
 
     private String normalizeSubCategoryKey(String raw) {
         if (raw == null) return "";
-        String k = raw.trim().toLowerCase(Locale.US);
+        // Fold "_", "-" and repeated spaces so "wedding_card" and "Wedding Card" become one tab (the label
+        // formatter already showed both as "Wedding Card", giving two identical-looking tabs).
+        String k = raw.trim().toLowerCase(Locale.US).replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ");
         if (k.isEmpty() || "null".equals(k)) return "";
         if (k.contains("wish") || k.contains("greeting")) return "wish";
         if (k.contains("sale") || k.contains("offer") || k.contains("discount")) return "sale";
-        if (k.contains("party") || k.contains("event") || k.contains("night") || k.contains("dj")) return "party";
-        if (k.contains("invit")) return "invitation";
+        if (k.contains("invit")) return "invitation"; // before "party", so "Event Invitation" is an invitation
+        if (k.contains("party") || k.contains("event") || k.contains("night") || k.matches(".*\\bdj\\b.*")) return "party";
         return k;
     }
 

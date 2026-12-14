@@ -54,6 +54,8 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     public static long lastInterstitialShowTime = 0;
     public static long lastAdClickTime = 0;
     public static long lastIntentActionTime = 0;
+    private static long returnIntentActionTime = 0; // copy for the current foreground return
+    private static long returnAdClickTime = 0;
     public static long APPOPEN_COOLDOWN_MS = 15000; // Default 15 sec, overridden by Remote Config JSON
     public static long INTERSTITIAL_CLASH_MS = 10000; // Default 10 sec, overridden by Remote Config JSON
 
@@ -302,9 +304,9 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             boolean isReturningFromIntent = false;
 
             // 1. Check if returning from Camera / Gallery / Share
-            if (lastIntentActionTime > 0) {
-                long timeSinceIntent = now - lastIntentActionTime;
-                lastIntentActionTime = 0; // Consume intent timestamp
+            if (returnIntentActionTime > 0) {
+                long timeSinceIntent = now - returnIntentActionTime;
+                returnIntentActionTime = 0; // Consume intent timestamp
                 if (timeSinceIntent < 120000L) { // Only if action started within last 2 minutes
                     isReturningFromIntent = true;
                     if (!showOnGalleryCamera) {
@@ -322,9 +324,9 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             }
 
             // 2. Check if returning from an Ad click (Play Store, Browser, etc.)
-            if (lastAdClickTime > 0) {
-                long timeSinceAdClick = now - lastAdClickTime;
-                lastAdClickTime = 0; // Consume click timestamp
+            if (returnAdClickTime > 0) {
+                long timeSinceAdClick = now - returnAdClickTime;
+                returnAdClickTime = 0; // Consume click timestamp
                 if (timeSinceAdClick < 60000L) { // Only if clicked within last 1 minute
                     if (!showOnAdClick) {
                         Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped! Returning from an ad click.");
@@ -600,6 +602,13 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
         }
         lastForegroundTriggerTime = now;
         focusWaitAttempts = 0;
+        // Hand the "left for Gallery/Share/ad click" timestamps to THIS return and clear them. They used to stay set
+        // whenever no App Open ad was cached, which then blocked the next background preload (and the festival icon
+        // switch) for up to 2 minutes and could suppress a later, normal return.
+        returnIntentActionTime = lastIntentActionTime;
+        returnAdClickTime = lastAdClickTime;
+        lastIntentActionTime = 0;
+        lastAdClickTime = 0;
 
         Log.d("[ADS_LOG]", "📱 App returned to Foreground! Checking AppOpen Ad with safe timing...");
         new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
@@ -701,7 +710,9 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             if (root != null) {
                 org.json.JSONObject resumeObj = findResumeConfig(rc);
                 Boolean v;
-                for (org.json.JSONObject o : new org.json.JSONObject[]{resumeObj, root}) {
+                // Root first, then the foreground_app_open object, so the specific App Open setting wins over a
+                // generic root key when both exist.
+                for (org.json.JSONObject o : new org.json.JSONObject[]{root, resumeObj}) {
                     if (o == null) continue;
                     if ((v = strictBool(o, "show_on_gallery_camera")) != null) r.showOnGalleryCamera = v;
                     else if ((v = strictBool(o, "suppress_on_intent")) != null) r.showOnGalleryCamera = !v;
@@ -727,7 +738,16 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     private void onAppBackgrounded() {
-        com.festival.flyer.postermaker.utils.MailER_AppIconManager.applyPendingIconOnBackground(myApplication);
+        // Switching the launcher icon (activity-alias) can make some launchers restart the app. Do not switch while
+        // the user only stepped out to Gallery/Camera/Share/Play Store/an ad and is coming back to unsaved work;
+        // the next real exit (or the 12-hour festival job) applies it instead.
+        long now = System.currentTimeMillis();
+        boolean temporaryLeave = isShowingAd
+                || (lastIntentActionTime > 0 && now - lastIntentActionTime < 120_000L)
+                || (lastAdClickTime > 0 && now - lastAdClickTime < 120_000L);
+        if (!temporaryLeave) {
+            com.festival.flyer.postermaker.utils.MailER_AppIconManager.applyPendingIconOnBackground(myApplication);
+        }
         if (MyApplication.isAdsSplash) {
             return;
         }

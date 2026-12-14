@@ -523,7 +523,7 @@ public class MailER_NativeAdUtil {
             nativeAd.setOnPaidEventListener(adValue -> {
                 MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName, adValue);
             });
-            if (!isTargetScreenVisible()) {
+            if (!isTargetScreenVisible() || !nativeAdContainer.isAttachedToWindow()) {
                 parkUnusedNativeAd(nativeAd, finalNativeId);
                 return;
             }
@@ -792,7 +792,7 @@ public class MailER_NativeAdUtil {
             nativeAd.setOnPaidEventListener(adValue -> {
                 MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName, adValue);
             });
-            if (!isTargetScreenVisible()) {
+            if (!isTargetScreenVisible() || !nativeAdContainer.isAttachedToWindow()) {
                 parkUnusedNativeAd(nativeAd, finalNativeId);
                 return;
             }
@@ -1139,7 +1139,7 @@ public class MailER_NativeAdUtil {
                 sIsGridAdLoading = false;
             }
 
-            if (position == -1 && !isTargetScreenVisible()) {
+            if (position == -1 && (!isTargetScreenVisible() || !nativeAdContainer.isAttachedToWindow())) {
                 parkUnusedNativeAd(nativeAd, finalNativeId);
                 return;
             }

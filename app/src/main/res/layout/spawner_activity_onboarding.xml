@@ -163,7 +163,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
-                        android:text="💖 Valentine Special"
+                        android:text="🎄 Christmas Sale"
                         android:textColor="#7B2FF7"
                         android:textSize="@dimen/_10sdp" />
                 </LinearLayout>
@@ -189,7 +189,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
-                        android:text="🔥 Trending Romance"
+                        android:text="❄️ Holiday Special"
                         android:textColor="#9333EA"
                         android:textSize="@dimen/_10sdp" />
                 </LinearLayout>
@@ -214,7 +214,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
-                        android:text="✨ 50% Off Today"
+                        android:text="🎁 70% Off Today"
                         android:textColor="#E11D48"
                         android:textSize="@dimen/_10sdp" />
                 </LinearLayout>
@@ -275,7 +275,7 @@
                     android:fontFamily="@font/spawner_visbyroundcf_medium"
                     android:gravity="center"
                     android:lineSpacingExtra="2dp"
-                    android:text="“Romantic Valentine &amp; Festival Posters”"
+                    android:text="“Festive Christmas &amp; Holiday Posters”"
                     android:textColor="#6B7280"
                     android:textSize="@dimen/_12sdp" />
 

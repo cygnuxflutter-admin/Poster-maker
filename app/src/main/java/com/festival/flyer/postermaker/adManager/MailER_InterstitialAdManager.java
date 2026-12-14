@@ -342,6 +342,7 @@ public class MailER_InterstitialAdManager {
     // =========================================================================
 
     public void loadAd() {
+        dropExpiredInterstitial();
         if (mInterstitialAd != null || isLoading) {
             return;
         }
@@ -396,6 +397,7 @@ public class MailER_InterstitialAdManager {
                 long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d(TAG, "AdMob Interstitial Ad Preloaded Successfully!");
                 mInterstitialAd = ad;
+                mInterstitialLoadTime = System.currentTimeMillis();
                 isLoading = false;
 
                 MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, finalAdUnitId, "interstitial_global", "interstitial_preload", durationMs, false);
@@ -452,6 +454,7 @@ public class MailER_InterstitialAdManager {
 
         final String screenName = MailER_AnalyticsManager.getNormalizedScreenName(activity);
         final String currentAdId = admobInterstitialAdId;
+        dropExpiredInterstitial();
         final boolean isCached = (mInterstitialAd != null);
 
         MailER_AnalyticsManager.getInstance().trackAdShowAttempt(activity, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, currentAdId, "interstitial_global", screenName, isCached);
@@ -598,16 +601,39 @@ public class MailER_InterstitialAdManager {
     // INTERSTITIAL DISPLAY TRIGGERS WITH FREQUENCY CAPPING & CLICK RETENTION
     // =========================================================================
 
+    // Google: interstitials expire about 1 hour after loading. An older ad fails to show / earns no impression.
+    private long mInterstitialLoadTime = 0L;
+    private static final long INTERSTITIAL_MAX_AGE_MS = 55L * 60L * 1000L;
+
+    private java.lang.ref.WeakReference<Activity> lastAdCallActivity = new java.lang.ref.WeakReference<>(null);
+
+    private boolean isSameScreenAsLastCall(Activity activity) {
+        Activity last = lastAdCallActivity.get();
+        return activity != null && last == activity;
+    }
+
+    private void dropExpiredInterstitial() {
+        if (mInterstitialAd != null && mInterstitialLoadTime > 0
+                && System.currentTimeMillis() - mInterstitialLoadTime > INTERSTITIAL_MAX_AGE_MS) {
+            Log.d(TAG, "Cached interstitial is older than 55 min; discarding it (would not count as an impression).");
+            mInterstitialAd = null;
+            mInterstitialLoadTime = 0L;
+        }
+    }
+
     public void showAdIfAvailable(Activity activity, OnAdLoadInterface onAdLoadInterface) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastAdCallTime < DEBOUNCE_DELAY_MS || isAdCurrentlyActive()) {
             Log.d(TAG, "⚠️ Rapid double-tap or ad already showing! Ignoring duplicate call to prevent skipping ad. (diff=" + (now - lastAdCallTime) + "ms, isShowing=" + isShowingFullScreenAd + ")");
-            if (onAdLoadInterface != null) {
+            // Duplicate tap on the SAME screen: drop it (running the callback opened the next screen twice).
+            // A call from a different screen keeps the old behaviour and continues without an ad.
+            if (!isSameScreenAsLastCall(activity) && onAdLoadInterface != null) {
                 onAdLoadInterface.onAdClose();
             }
             return;
         }
         lastAdCallTime = now;
+        lastAdCallActivity = new java.lang.ref.WeakReference<>(activity);
 
         if (activity == null || activity.isFinishing()) {
             if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
@@ -669,7 +695,10 @@ public class MailER_InterstitialAdManager {
         // Smart JIT Preload Trigger: Exactly at (targetInterval - 1)
         // ONLY pre-fetch if cooldown is NOT active and caps are NOT reached!
         int preloadTrigger = Math.max(1, targetInterval - 1);
-        if (currentCount == preloadTrigger && mInterstitialAd == null && !isLoading) {
+        dropExpiredInterstitial();
+        // ">=" so the early preload still happens when the trigger click fell inside a cooldown (the count is then
+        // held at target-1). loadAd() itself refuses during cooldown/caps or when an ad is loaded or loading.
+        if (currentCount >= preloadTrigger && mInterstitialAd == null && !isLoading) {
             if (!isCooldownActive(activity)) {
                 Log.d(TAG, "⚡ Smart JIT Preload triggered at click " + currentCount + " (target=" + targetInterval + "). Preloading ad silently...");
                 loadAd();
@@ -704,12 +733,15 @@ public class MailER_InterstitialAdManager {
         long now = SystemClock.elapsedRealtime();
         if (now - lastAdCallTime < DEBOUNCE_DELAY_MS || isAdCurrentlyActive()) {
             Log.d(TAG, "⚠️ Rapid double-tap or ad already showing in showInterstitialAd! Ignoring duplicate call.");
-            if (onAdLoadInterface != null) {
+            // Duplicate tap on the SAME screen: drop it (running the callback opened the next screen twice).
+            // A call from a different screen keeps the old behaviour and continues without an ad.
+            if (!isSameScreenAsLastCall(activity) && onAdLoadInterface != null) {
                 onAdLoadInterface.onAdClose();
             }
             return;
         }
         lastAdCallTime = now;
+        lastAdCallActivity = new java.lang.ref.WeakReference<>(activity);
 
         if (activity == null || activity.isFinishing()) {
             if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
@@ -767,6 +799,7 @@ public class MailER_InterstitialAdManager {
             return;
         }
         lastAdCallTime = now;
+        lastAdCallActivity = new java.lang.ref.WeakReference<>(activity);
         if (onAdLoadInterface != null) {
             onAdLoadInterface.onAdClose();
         }
@@ -776,12 +809,15 @@ public class MailER_InterstitialAdManager {
         long now = SystemClock.elapsedRealtime();
         if (now - lastAdCallTime < DEBOUNCE_DELAY_MS || isAdCurrentlyActive()) {
             Log.d(TAG, "⚠️ Rapid double-tap or ad already showing in showSearchAdIfAvailable! Ignoring duplicate call.");
-            if (onAdLoadInterface != null) {
+            // Duplicate tap on the SAME screen: drop it (running the callback opened the next screen twice).
+            // A call from a different screen keeps the old behaviour and continues without an ad.
+            if (!isSameScreenAsLastCall(activity) && onAdLoadInterface != null) {
                 onAdLoadInterface.onAdClose();
             }
             return;
         }
         lastAdCallTime = now;
+        lastAdCallActivity = new java.lang.ref.WeakReference<>(activity);
 
         if (activity == null || activity.isFinishing()) {
             if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
@@ -834,7 +870,8 @@ public class MailER_InterstitialAdManager {
         Log.d(TAG, "▶️ Search Interstitial Action Count: " + getSearchClickCount + " / " + targetInterval);
 
         int searchPreloadTrigger = Math.max(1, targetInterval - 1);
-        if (getSearchClickCount == searchPreloadTrigger && mInterstitialAd == null && !isLoading) {
+        dropExpiredInterstitial();
+        if (getSearchClickCount >= searchPreloadTrigger && mInterstitialAd == null && !isLoading) {
             if (!isCooldownActive(activity)) {
                 Log.d(TAG, "⚡ Search Smart JIT Preload triggered at click " + getSearchClickCount + " / " + targetInterval);
                 loadAd();

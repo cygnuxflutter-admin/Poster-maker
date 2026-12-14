@@ -121,9 +121,17 @@ public class MailER_FestivalThemeHelper {
         }
         try {
             FirebaseRemoteConfig rc = FirebaseRemoteConfig.getInstance();
-            String raw = rc.getString("festival_schedule");
-            if (raw != null && !raw.trim().isEmpty()) {
-                return new JSONObject(raw.trim());
+            if (rc.getKeysByPrefix("festival_schedule").contains("festival_schedule")) {
+                String raw = rc.getString("festival_schedule");
+                if (raw != null && !raw.trim().isEmpty()) {
+                    return new JSONObject(raw.trim());
+                }
+            }
+            // Firebase has delivered a config but it has no festival_schedule: the owner removed it, so there is no
+            // schedule. The built-in schedule below is only a first-launch fallback before any config has arrived;
+            // it used to override a deliberately removed schedule (festival theme + icon came back).
+            if (rc.getInfo().getFetchTimeMillis() > 0) {
+                return null;
             }
         } catch (Exception ignored) {}
         if (root != null && root.has("festival_theme")) {

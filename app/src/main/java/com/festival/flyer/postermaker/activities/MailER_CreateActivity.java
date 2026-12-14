@@ -142,13 +142,35 @@ public class MailER_CreateActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @androidx.annotation.NonNull String[] permissions,
+                                           @androidx.annotation.NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == CAMERA_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                openCamera();
+            } else {
+                android.widget.Toast.makeText(this, "Camera permission is needed to take a photo", android.widget.Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
     public void openPhotoGallery() {
         com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
         Intent intent = new Intent(Intent.ACTION_PICK, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
         startActivityForResult(intent, GALLERY_INTENT);
     }
 
+    private static final int CAMERA_PERMISSION_REQUEST = 3101;
+
     public void openCamera() {
+        // Ask for the camera when the user actually picks Camera (not upfront during onboarding).
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this,
+                    new String[]{android.Manifest.permission.CAMERA}, CAMERA_PERMISSION_REQUEST);
+            return;
+        }
         com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
         Intent intent = new Intent("android.media.action.IMAGE_CAPTURE");
         camera_file = new File(getCacheDir(), ".temp.jpg");
