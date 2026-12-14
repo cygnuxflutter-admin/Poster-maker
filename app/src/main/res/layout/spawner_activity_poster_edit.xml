@@ -129,20 +129,40 @@
 
                     </RelativeLayout>
 
-                    <LinearLayout
+                    <RelativeLayout
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:gravity="center">
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
                         <androidx.appcompat.widget.AppCompatImageView
                             android:id="@+id/btn_reset"
                             android:layout_width="@dimen/_23sdp"
                             android:layout_height="@dimen/_23sdp"
+                            android:layout_centerInParent="true"
                             app:tint="#381079"
                             android:src="@drawable/spawner_ic_n_rotate" />
 
-                    </LinearLayout>
+                        <TextView
+                            android:id="@+id/tv_reset_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_alignParentTop="true"
+                            android:layout_alignParentEnd="true"
+                            android:layout_marginTop="@dimen/_6sdp"
+                            android:layout_marginEnd="@dimen/_4sdp"
+                            android:background="@drawable/bg_editor_badge"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:gravity="center"
+                            android:minWidth="@dimen/_13sdp"
+                            android:paddingHorizontal="@dimen/_3sdp"
+                            android:paddingVertical="@dimen/_1sdp"
+                            android:textColor="@color/white"
+                            android:textSize="@dimen/_7ssp"
+                            android:visibility="gone" />
+
+                    </RelativeLayout>
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -168,14 +188,34 @@
                                 android:layout_width="0dp"
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
-                                android:gravity="center">
+                                android:clipChildren="false"
+                                android:clipToPadding="false">
 
                                 <androidx.appcompat.widget.AppCompatImageView
                                     android:id="@+id/btn_undo"
                                     android:layout_width="@dimen/_23sdp"
                                     android:layout_height="@dimen/_23sdp"
+                                    android:layout_centerInParent="true"
                                     app:tint="#381079"
                                     android:src="@drawable/spawner_ic_n_left_rotate" />
+
+                                <TextView
+                                    android:id="@+id/tv_undo_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_alignParentTop="true"
+                                    android:layout_alignParentEnd="true"
+                                    android:layout_marginTop="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_3sdp"
+                                    android:background="@drawable/bg_editor_badge"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:gravity="center"
+                                    android:minWidth="@dimen/_13sdp"
+                                    android:paddingHorizontal="@dimen/_3sdp"
+                                    android:paddingVertical="@dimen/_1sdp"
+                                    android:textColor="@color/white"
+                                    android:textSize="@dimen/_7ssp"
+                                    android:visibility="gone" />
                             </RelativeLayout>
 
                             <RelativeLayout
@@ -183,51 +223,118 @@
                                 android:layout_width="0dp"
                                 android:layout_height="match_parent"
                                 android:layout_weight="1"
-                                android:gravity="center">
+                                android:clipChildren="false"
+                                android:clipToPadding="false">
 
                                 <androidx.appcompat.widget.AppCompatImageView
                                     android:id="@+id/btn_redo"
                                     android:layout_width="@dimen/_23sdp"
                                     android:layout_height="@dimen/_23sdp"
+                                    android:layout_centerInParent="true"
                                     app:tint="#381079"
                                     android:src="@drawable/spawner_ic_n_right_rotate" />
+
+                                <TextView
+                                    android:id="@+id/tv_redo_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_alignParentTop="true"
+                                    android:layout_alignParentEnd="true"
+                                    android:layout_marginTop="@dimen/_6sdp"
+                                    android:layout_marginEnd="@dimen/_3sdp"
+                                    android:background="@drawable/bg_editor_badge"
+                                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                    android:gravity="center"
+                                    android:minWidth="@dimen/_13sdp"
+                                    android:paddingHorizontal="@dimen/_3sdp"
+                                    android:paddingVertical="@dimen/_1sdp"
+                                    android:textColor="@color/white"
+                                    android:textSize="@dimen/_7ssp"
+                                    android:visibility="gone" />
                             </RelativeLayout>
                         </LinearLayout>
 
                     </LinearLayout>
 
-                    <LinearLayout
+                    <RelativeLayout
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:gravity="center">
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
                         <androidx.appcompat.widget.AppCompatImageView
                             android:id="@+id/btn_save_template"
                             android:layout_width="@dimen/_23sdp"
                             android:layout_height="@dimen/_23sdp"
+                            android:layout_centerInParent="true"
                             android:gravity="center"
                             app:tint="#381079"
                             android:src="@drawable/spawner_ic_n_save" />
 
-                    </LinearLayout>
+                        <TextView
+                            android:id="@+id/tv_save_template_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_alignParentTop="true"
+                            android:layout_alignParentEnd="true"
+                            android:layout_marginTop="@dimen/_6sdp"
+                            android:layout_marginEnd="@dimen/_4sdp"
+                            android:background="@drawable/bg_editor_badge"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:gravity="center"
+                            android:minWidth="@dimen/_13sdp"
+                            android:paddingHorizontal="@dimen/_3sdp"
+                            android:paddingVertical="@dimen/_1sdp"
+                            android:textColor="@color/white"
+                            android:textSize="@dimen/_7ssp"
+                            android:visibility="gone" />
 
-                    <LinearLayout
+                    </RelativeLayout>
+
+                    <RelativeLayout
                         android:layout_width="0dp"
                         android:layout_height="match_parent"
                         android:layout_weight="1"
-                        android:gravity="center">
+                        android:clipChildren="false"
+                        android:clipToPadding="false">
 
-                        <ImageView
+                        <FrameLayout
                             android:id="@+id/btn_save_poster"
                             android:layout_width="@dimen/_32sdp"
                             android:layout_height="@dimen/_32sdp"
-                            android:gravity="center"
-                            android:padding="@dimen/_6sdp"
+                            android:layout_centerInParent="true"
                             android:background="@drawable/spawner_bg_rounded_purple"
-                            android:src="@drawable/spawner_ic_download_white" />
+                            android:padding="@dimen/_6sdp">
 
-                    </LinearLayout>
+                            <ImageView
+                                android:id="@+id/iv_download_icon"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:layout_gravity="center"
+                                android:src="@drawable/spawner_ic_download_white" />
+
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/tv_save_poster_badge"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_alignParentTop="true"
+                            android:layout_alignParentEnd="true"
+                            android:layout_marginTop="@dimen/_4sdp"
+                            android:layout_marginEnd="@dimen/_2sdp"
+                            android:background="@drawable/bg_editor_badge"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:gravity="center"
+                            android:minWidth="@dimen/_13sdp"
+                            android:paddingHorizontal="@dimen/_3sdp"
+                            android:paddingVertical="@dimen/_1sdp"
+                            android:textColor="@color/white"
+                            android:textSize="@dimen/_7ssp"
+                            android:visibility="gone" />
+
+                    </RelativeLayout>
 
                 </LinearLayout>
 
@@ -576,7 +683,21 @@
 
         </RelativeLayout>
 
-        
+        <TextView
+            android:id="@+id/tv_floating_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@id/top_ly"
+            android:layout_centerHorizontal="true"
+            android:layout_marginTop="@dimen/_8sdp"
+            android:background="@drawable/bg_editor_floating_pill"
+            android:elevation="@dimen/_6sdp"
+            android:fontFamily="@font/spawner_visbyroundcf_bold"
+            android:paddingHorizontal="@dimen/_14sdp"
+            android:paddingVertical="@dimen/_6sdp"
+            android:textColor="@color/white"
+            android:textSize="@dimen/_10ssp"
+            android:visibility="gone" />
 
     </RelativeLayout>
 

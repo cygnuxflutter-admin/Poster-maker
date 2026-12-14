@@ -79,8 +79,10 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
                 intent.putExtra("cat_name", "All Backgrounds");
                 intent.putExtra("selected_position", pos);
                 intent.putExtra("selected_path", path);
-                intent.putExtra("is_initially_unlocked", com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(this, path));
-                intent.putExtra("is_rewarded", false);
+                intent.putExtra("is_initially_unlocked", com.festival.flyer.postermaker.utils.MailER_PreferenceClass.isBackgroundUnlocked(this, path));
+
+                intent.putExtra("is_rewarded", false);
+
                 MailER_BackgroundPreviewActivity.tempBgList = allImages;
                 intent.putExtra("bg_list", allImages);
                 com.festival.flyer.postermaker.MyApplication.showInterstitialAd(this, () -> {
@@ -120,5 +122,13 @@ public class MailER_AllBackgroundsActivity extends AppCompatActivity {
         if (adapter != null) {
             adapter.notifyDataSetChanged();
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (adapter != null) {
+            adapter.destroyAds();
+        }
+        super.onDestroy();
     }
 }

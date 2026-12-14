@@ -59,6 +59,42 @@ public class MailER_PreferenceClass {
 
     private static String sLastLoggedConfigJson = "";
 
+    // Memo for getMasterConfigJson(): the same raw JSON + segment is resolved thousands of times per session
+    // (every ad decision and every poster bind). Re-resolve only when the raw config or the segment changes.
+    private static String sMemoRaw = null;
+    private static String sMemoType = null;
+    private static String sMemoResult = "";
+    private static String sParsedRootSource = null;
+    private static org.json.JSONObject sParsedRoot = null;
+
+    private static synchronized String memoResolveUserSpecificJson(String raw, String acquisitionType) {
+        if (raw != null && raw.equals(sMemoRaw) && acquisitionType != null && acquisitionType.equals(sMemoType)) {
+            return sMemoResult;
+        }
+        String result = resolveUserSpecificJson(raw, acquisitionType);
+        sMemoRaw = raw;
+        sMemoType = acquisitionType;
+        sMemoResult = result != null ? result : "";
+        return sMemoResult;
+    }
+
+    /**
+     * Parsed master config for READ-ONLY lookups on hot paths (parsed once per config change, not per call).
+     * Never modify the returned object. Returns null when there is no usable config.
+     */
+    public static synchronized org.json.JSONObject getMasterConfigRoot(com.google.firebase.remoteconfig.FirebaseRemoteConfig rc, Context context) {
+        String json = getMasterConfigJson(rc, context);
+        if (json == null || json.trim().isEmpty()) return null;
+        if (json.equals(sParsedRootSource) && sParsedRoot != null) return sParsedRoot;
+        try {
+            sParsedRoot = new org.json.JSONObject(json);
+            sParsedRootSource = json;
+            return sParsedRoot;
+        } catch (Exception e) {
+            return null; // invalid JSON: callers fall back to their defaults, they never crash
+        }
+    }
+
     public static void logLargeJson(String tag, String message) {
         if (message == null) return;
         int maxLogSize = 3000;
@@ -73,6 +109,17 @@ public class MailER_PreferenceClass {
 
     public static String getMasterConfigJson(com.google.firebase.remoteconfig.FirebaseRemoteConfig rc) {
         return getMasterConfigJson(rc, null);
+    }
+
+    /**
+     * Same value as rc.getString(key), but a key that does not exist in Firebase (e.g. "postermaker_organic" when
+     * organic users intentionally use "postermaker") returns "" WITHOUT Firebase logging a warning. getString()
+     * logged "No value of type 'String' exists" on every config read (~1,500 times in 25 minutes of use).
+     */
+    private static String segmentConfigString(com.google.firebase.remoteconfig.FirebaseRemoteConfig rc, String key) {
+        // getKeysByPrefix() does not log; getString()/getValue() log a warning for every missing key.
+        if (!rc.getKeysByPrefix(key).contains(key)) return "";
+        return rc.getString(key);
     }
 
     public static String getMasterConfigJson(com.google.firebase.remoteconfig.FirebaseRemoteConfig rc, Context context) {
@@ -90,24 +137,24 @@ public class MailER_PreferenceClass {
             String selectedSource = "";
             String directConfig = "";
             if ("paid".equalsIgnoreCase(acquisitionType)) {
-                String pPaid = rc.getString("postermaker_paid");
+                String pPaid = segmentConfigString(rc, "postermaker_paid");
                 if (pPaid != null && !pPaid.trim().isEmpty() && !pPaid.equals("{}")) {
                     directConfig = pPaid;
                     selectedSource = "postermaker_paid";
                 } else {
-                    String aPaid = rc.getString("app_ad_config_paid");
+                    String aPaid = segmentConfigString(rc, "app_ad_config_paid");
                     if (aPaid != null && !aPaid.trim().isEmpty() && !aPaid.equals("{}")) {
                         directConfig = aPaid;
                         selectedSource = "app_ad_config_paid";
                     }
                 }
             } else if ("organic".equalsIgnoreCase(acquisitionType) || "unknown".equalsIgnoreCase(acquisitionType)) {
-                String pOrg = rc.getString("postermaker_organic");
+                String pOrg = segmentConfigString(rc, "postermaker_organic");
                 if (pOrg != null && !pOrg.trim().isEmpty() && !pOrg.equals("{}")) {
                     directConfig = pOrg;
                     selectedSource = "postermaker_organic";
                 } else {
-                    String aOrg = rc.getString("app_ad_config_organic");
+                    String aOrg = segmentConfigString(rc, "app_ad_config_organic");
                     if (aOrg != null && !aOrg.trim().isEmpty() && !aOrg.equals("{}")) {
                         directConfig = aOrg;
                         selectedSource = "app_ad_config_organic";
@@ -117,7 +164,7 @@ public class MailER_PreferenceClass {
 
             String finalJson = "";
             if (directConfig != null && !directConfig.trim().isEmpty() && !directConfig.equals("{}")) {
-                finalJson = resolveUserSpecificJson(directConfig, acquisitionType);
+                finalJson = memoResolveUserSpecificJson(directConfig, acquisitionType);
             } else {
                 String config = "";
                 if (rc.getValue("postermaker").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
@@ -136,7 +183,7 @@ public class MailER_PreferenceClass {
                         selectedSource = "app_ad_config (Default/Local)";
                     }
                 }
-                finalJson = resolveUserSpecificJson(config, acquisitionType);
+                finalJson = memoResolveUserSpecificJson(config, acquisitionType);
             }
 
             if (finalJson != null && !finalJson.trim().isEmpty() && !finalJson.equals(sLastLoggedConfigJson)) {
@@ -149,8 +196,6 @@ public class MailER_PreferenceClass {
                 android.util.Log.e("USER_TYPE_DEBUG", ">>> FULL JSON PAYLOAD:");
                 logLargeJson("USER_TYPE_DEBUG", finalJson);
                 android.util.Log.e("USER_TYPE_DEBUG", "=================================================");
-            } else {
-                android.util.Log.d("USER_TYPE_DEBUG", ">>> [CONFIG ACCESSED] USER: " + acquisitionType.toUpperCase() + " | SOURCE: " + selectedSource);
             }
 
             return finalJson;
@@ -279,9 +324,8 @@ public class MailER_PreferenceClass {
                     return rc.getBoolean(specificKey);
                 }
 
-                String masterJson = getMasterConfigJson(rc, context);
-                if (masterJson != null && !masterJson.isEmpty()) {
-                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                org.json.JSONObject root = getMasterConfigRoot(rc, context);
+                if (root != null) {
                     if (root.has("pro_open_popup_enabled")) {
                         return root.optBoolean("pro_open_popup_enabled", true);
                     }
@@ -817,9 +861,8 @@ public class MailER_PreferenceClass {
                     return (long) (hours * 60 * 60 * 1000L);
                 }
 
-                String masterJson = getMasterConfigJson(rc, context);
-                if (masterJson != null && !masterJson.isEmpty()) {
-                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                org.json.JSONObject root = getMasterConfigRoot(rc, context);
+                if (root != null) {
                     org.json.JSONObject pObj = root.optJSONObject("premium_config");
                     org.json.JSONObject obj = null;
                     if (pObj != null) {

@@ -102,6 +102,7 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
         com.festival.flyer.postermaker.utils.MailER_AppCacheManager.prefetchHomeData(this);
 
         initViews();
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.applyToAppLoading(this);
         startPencilStageAnimation();
         loadNativeAdIfEnabled();
         startProgressAnimation();
@@ -373,6 +374,7 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
             }
             updatePencilAndCanvas(progress);
             updateStatusText(progress);
+            com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.updateLoadingSantaProgress(MailER_AppLoadingActivity.this, progress);
         });
 
         progressAnimator.addListener(new AnimatorListenerAdapter() {

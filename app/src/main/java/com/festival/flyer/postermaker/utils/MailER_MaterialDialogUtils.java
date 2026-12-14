@@ -634,6 +634,7 @@ public class MailER_MaterialDialogUtils {
 
             btn_settings.setOnClickListener(v -> {
                 materialDialog.dismiss();
+                com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
                 activity.startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + BuildConfig.APPLICATION_ID)));
 //            Log.e("#brand", Build.BRAND);
 //            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);

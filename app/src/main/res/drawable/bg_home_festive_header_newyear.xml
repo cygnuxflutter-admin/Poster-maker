@@ -1,0 +1,57 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="104dp"
+    android:viewportWidth="360"
+    android:viewportHeight="104">
+
+    <!-- Deep Royal Midnight Blue Gradient -->
+    <path android:pathData="M0,0H360V104H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="180"
+                android:endY="86"
+                android:startX="180"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#172554" android:offset="0.0" />
+                <item android:color="#1E3A8A" android:offset="0.62" />
+                <item android:color="#2563EB" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Gold & Cyan Firework Bursts -->
+    <path
+        android:pathData="M255,38L255,24M255,38L265,28M255,38L269,38M255,38L265,48M255,38L255,52M255,38L245,48M255,38L241,38M255,38L245,28"
+        android:strokeColor="#FDE047"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+    <path
+        android:pathData="M292,22L292,13M292,22L299,15M292,22L301,22M292,22L299,29M292,22L292,31M292,22L285,29M292,22L283,22M292,22L285,15"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.2" />
+
+    <!-- Twinkle Stars & Sparkle Dots -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M202,24l1.6,3.4l3.6,0.5l-2.6,2.5l0.6,3.6l-3.2,-1.7l-3.2,1.7l0.6,-3.6l-2.6,-2.5l3.6,-0.5z" />
+    <path
+        android:fillColor="#99FDE68A"
+        android:pathData="M72,14m-1.5,0a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0
+                          M160,12m-1.4,0a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0
+                          M228,58m-1.5,0a1.5,1.5 0 1,0 3,0a1.5,1.5 0 1,0 -3,0
+                          M322,16m-1.4,0a1.4,1.4 0 1,0 2.8,0a1.4,1.4 0 1,0 -2.8,0" />
+
+    <!-- Soft Gold Rim + Curved Bottom blending seamlessly into @color/home_bg -->
+    <path
+        android:fillColor="#55FBBF24"
+        android:pathData="M0,79Q90,71 185,81T360,78L360,104L0,104Z" />
+    <path
+        android:fillColor="#AAFFFFFF"
+        android:pathData="M0,83Q90,75 185,85T360,81L360,104L0,104Z" />
+    <path
+        android:fillColor="@color/home_bg"
+        android:pathData="M0,88Q95,81 190,90T360,87L360,104L0,104Z" />
+</vector>

@@ -100,7 +100,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/onboarding_poster_business" />
+                        android:src="@drawable/onboarding_poster_newyear" />
                 </androidx.cardview.widget.CardView>
 
                 <!-- Right Floating Card -->
@@ -121,7 +121,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/onboarding_poster_fitness" />
+                        android:src="@drawable/onboarding_poster_business" />
                 </androidx.cardview.widget.CardView>
 
                 <!-- Center Floating Card (Primary / Hero) -->
@@ -139,7 +139,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:scaleType="centerCrop"
-                        android:src="@drawable/onboarding_poster_valentine" />
+                        android:src="@drawable/onboarding_poster_christmas" />
                 </androidx.cardview.widget.CardView>
 
                 <!-- Floating Glassmorphism Pills / Badges -->
@@ -304,7 +304,7 @@
                             android:fontFamily="@font/spawner_visbyroundcf_bold"
                             android:paddingHorizontal="@dimen/_10sdp"
                             android:paddingVertical="@dimen/_4sdp"
-                            android:text="💖 Valentine"
+                            android:text="🎄 Christmas"
                             android:textColor="@color/white"
                             android:textSize="@dimen/_10sdp" />
 
@@ -322,7 +322,7 @@
                             android:textSize="@dimen/_10sdp" />
 
                         <TextView
-                            android:id="@+id/tvTagFitness"
+                            android:id="@+id/tvTagSale"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginEnd="@dimen/_6sdp"
@@ -330,20 +330,7 @@
                             android:fontFamily="@font/spawner_visbyroundcf_bold"
                             android:paddingHorizontal="@dimen/_10sdp"
                             android:paddingVertical="@dimen/_4sdp"
-                            android:text="💪 Fitness"
-                            android:textColor="#6B7280"
-                            android:textSize="@dimen/_10sdp" />
-
-                        <TextView
-                            android:id="@+id/tvTagRealEstate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginEnd="@dimen/_6sdp"
-                            android:background="@drawable/spawner_bg_chip_grey"
-                            android:fontFamily="@font/spawner_visbyroundcf_bold"
-                            android:paddingHorizontal="@dimen/_10sdp"
-                            android:paddingVertical="@dimen/_4sdp"
-                            android:text="🏡 Real Estate"
+                            android:text="🛍️ Big Sale"
                             android:textColor="#6B7280"
                             android:textSize="@dimen/_10sdp" />
 
@@ -351,11 +338,50 @@
                             android:id="@+id/tvTagBirthday"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/_6sdp"
                             android:background="@drawable/spawner_bg_chip_grey"
                             android:fontFamily="@font/spawner_visbyroundcf_bold"
                             android:paddingHorizontal="@dimen/_10sdp"
                             android:paddingVertical="@dimen/_4sdp"
                             android:text="🎂 Birthday"
+                            android:textColor="#6B7280"
+                            android:textSize="@dimen/_10sdp" />
+
+                        <TextView
+                            android:id="@+id/tvTagWedding"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/_6sdp"
+                            android:background="@drawable/spawner_bg_chip_grey"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:paddingHorizontal="@dimen/_10sdp"
+                            android:paddingVertical="@dimen/_4sdp"
+                            android:text="💍 Wedding"
+                            android:textColor="#6B7280"
+                            android:textSize="@dimen/_10sdp" />
+
+                        <TextView
+                            android:id="@+id/tvTagFood"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/_6sdp"
+                            android:background="@drawable/spawner_bg_chip_grey"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:paddingHorizontal="@dimen/_10sdp"
+                            android:paddingVertical="@dimen/_4sdp"
+                            android:text="🍕 Food"
+                            android:textColor="#6B7280"
+                            android:textSize="@dimen/_10sdp" />
+
+                        <TextView
+                            android:id="@+id/tvTagNewYear"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/spawner_bg_chip_grey"
+                            android:fontFamily="@font/spawner_visbyroundcf_bold"
+                            android:paddingHorizontal="@dimen/_10sdp"
+                            android:paddingVertical="@dimen/_4sdp"
+                            android:text="🎉 New Year"
                             android:textColor="#6B7280"
                             android:textSize="@dimen/_10sdp" />
                     </LinearLayout>
@@ -407,7 +433,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
-                            android:src="@drawable/onboarding_poster_diwali" />
+                            android:src="@drawable/onboarding_poster_business" />
 
                         <!-- Dynamic Background Color/Glow Overlay for BG Change demo -->
                         <View
@@ -434,7 +460,7 @@
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:fontFamily="@font/spawner_visbyroundcf_bold"
-                                android:text="🪔 DIWALI"
+                                android:text="💼 BUSINESS"
                                 android:textColor="#7B2FF7"
                                 android:textSize="@dimen/_7sdp" />
                         </LinearLayout>
@@ -524,7 +550,7 @@
                                     android:shadowDx="0"
                                     android:shadowDy="2"
                                     android:shadowRadius="4"
-                                    android:text="SHUBH DIWALI"
+                                    android:text="BUSINESS FLYERS"
                                     android:textColor="#FFFFFF"
                                     android:textSize="@dimen/_12sdp" />
 
@@ -538,7 +564,7 @@
                                     android:shadowDx="0"
                                     android:shadowDy="1"
                                     android:shadowRadius="3"
-                                    android:text="SPECIAL FESTIVAL OFFER"
+                                    android:text="GROW YOUR BRAND"
                                     android:textColor="#FFD700"
                                     android:textSize="@dimen/_8sdp" />
                             </LinearLayout>
@@ -743,7 +769,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
-                        android:text="🪔 SHUBH"
+                        android:text="✨ FESTIVE"
                         android:textColor="#7B2FF7"
                         android:textSize="@dimen/_9sdp" />
                 </LinearLayout>
@@ -795,7 +821,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
-                        android:text="✨ DIWALI"
+                        android:text="🎁 OFFER"
                         android:textColor="#9333EA"
                         android:textSize="@dimen/_9sdp" />
                 </LinearLayout>
@@ -1059,7 +1085,7 @@
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:scaleType="centerCrop"
-                            android:src="@drawable/onboarding_poster_diwali" />
+                            android:src="@drawable/onboarding_poster_business" />
 
                         <!-- Top-Right HD Saved Badge on Poster -->
                         <LinearLayout

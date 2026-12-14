@@ -72,7 +72,7 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.spawner_activity_custom_category);
 
-        requestQueue = Volley.newRequestQueue(this);
+        requestQueue = com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this);
         initViews();
         setupListeners();
         setupBottomNav();
@@ -365,7 +365,8 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
                 public int getSpanSize(int pos) {
                     RecyclerView.Adapter adapter = rv.getAdapter();
                     if (adapter instanceof MailER_AutoPosterAdapter) {
-                        if (((MailER_AutoPosterAdapter) adapter).isNativeAdPosition(pos)) {
+                        MailER_AutoPosterAdapter autoAdapter = (MailER_AutoPosterAdapter) adapter;
+                        if (autoAdapter.isNativeAdPosition(pos) || autoAdapter.isLoaderPosition(pos)) {
                             return 2;
                         }
                     }
@@ -394,7 +395,10 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
         @Override
         public void destroyItem(@NonNull ViewGroup container, int position, @NonNull Object object) {
             pageRecyclerViewMap.remove(position);
-            pageAdapterMap.remove(position);
+            MailER_AutoPosterAdapter removed = pageAdapterMap.remove(position);
+            if (removed != null) {
+                removed.cancelPendingBatch();
+            }
             container.removeView((View) object);
         }
     }

@@ -34,15 +34,28 @@ import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 import com.festival.flyer.postermaker.adManager.MailER_RewardVideoManager;
 import com.festival.flyer.postermaker.adManager.MailER_InterstitialAdManager;
 import com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil;
+import com.festival.flyer.postermaker.utils.MailER_GridBatchHelper;
 
 
 public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     public static final int VIEW_TYPE_POSTER = 0;
     public static final int VIEW_TYPE_NATIVE_AD = 1;
+    public static final int VIEW_TYPE_LOADER = 2;
+
+    private static final JSONObject AD_MARKER = new JSONObject();
+    private static final JSONObject LOADER_MARKER = new JSONObject();
+
+    static {
+        try {
+            AD_MARKER.put("is_native_ad", true);
+            LOADER_MARKER.put("is_loader", true);
+        } catch (Exception ignored) {}
+    }
 
     private Context context;
     private java.util.List<JSONObject> displayList;
+    private java.util.List<JSONObject> sourceList;
     private JSONArray fullPostersList;
 
     // User's Local Data
@@ -52,6 +65,15 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
     private MailER_AutoPosterLikeManager likeManager;
     private com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil nativeAdUtil;
     private String customNativeAdId = "";
+
+    private final android.os.Handler batchHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private Runnable batchRunnable;
+    private boolean isLoadingNextBatch = false;
+    private final MailER_GridBatchHelper.BatchState batchState = new MailER_GridBatchHelper.BatchState();
+    private final MailER_GridBatchHelper.GridLoaderConfig loaderConfig;
+    private boolean isNativeEnabled;
+    private int firstAdCount;
+    private int repeatAdCount;
 
     public MailER_AutoPosterAdapter(Context context, JSONArray uniquePostersList, String fullRawData) {
         this.context = context;
@@ -66,75 +88,82 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
         nativeAdUtil = new com.festival.flyer.postermaker.adManager.MailER_NativeAdUtil(context);
 
         MailER_PreferenceClass preferenceClass = new MailER_PreferenceClass(context);
-        boolean isNativeEnabled = preferenceClass.getBoolean("custom_category_native_enabled", true);
-        String customNativeAdId = preferenceClass.getAdsId("custom_category_native_ad_id");
-        int firstAdCount = preferenceClass.getInt("custom_category_first_rv_count", preferenceClass.getInt("First_rv_count", 4));
-        int repeatAdCount = preferenceClass.getInt("custom_category_rv_count", preferenceClass.getInt("rv_count", 6));
+        this.isNativeEnabled = preferenceClass.getBoolean("custom_category_native_enabled", true);
+        this.customNativeAdId = preferenceClass.getAdsId("custom_category_native_ad_id");
+        this.firstAdCount = preferenceClass.getInt("custom_category_first_rv_count", preferenceClass.getInt("First_rv_count", 4));
+        this.repeatAdCount = preferenceClass.getInt("custom_category_rv_count", preferenceClass.getInt("rv_count", 6));
 
         try {
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
             if (rc != null) {
                 if (rc.getValue("custom_category_native_enabled").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
-                    isNativeEnabled = rc.getBoolean("custom_category_native_enabled");
+                    this.isNativeEnabled = rc.getBoolean("custom_category_native_enabled");
                 }
                 if (rc.getValue("custom_category_native_ad_id").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                     String remoteId = rc.getString("custom_category_native_ad_id");
-                    if (!remoteId.trim().isEmpty()) customNativeAdId = remoteId.trim();
+                    if (!remoteId.trim().isEmpty()) this.customNativeAdId = remoteId.trim();
                 }
                 if (rc.getValue("custom_category_first_rv_count").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                     long count = rc.getLong("custom_category_first_rv_count");
-                    if (count > 0) firstAdCount = (int) count;
+                    if (count > 0) this.firstAdCount = (int) count;
                 }
                 if (rc.getValue("custom_category_rv_count").getSource() == com.google.firebase.remoteconfig.FirebaseRemoteConfig.VALUE_SOURCE_REMOTE) {
                     long count = rc.getLong("custom_category_rv_count");
-                    if (count > 0) repeatAdCount = (int) count;
+                    if (count > 0) this.repeatAdCount = (int) count;
                 }
             }
         } catch (Exception ignored) {}
 
-        this.displayList = new java.util.ArrayList<>();
-        int itemsSinceLastAd = 0;
-        boolean isFirstAdShown = false;
-
+        this.sourceList = new java.util.ArrayList<>();
         if (uniquePostersList != null) {
             for (int i = 0; i < uniquePostersList.length(); i++) {
                 JSONObject posterObj = uniquePostersList.optJSONObject(i);
-                if (posterObj == null) continue;
-
-                if (isNativeEnabled && firstAdCount > 0 && repeatAdCount > 0 && i != 0) {
-                    itemsSinceLastAd++;
-                    if (!isFirstAdShown) {
-                        if (itemsSinceLastAd >= firstAdCount) {
-                            JSONObject adMarker = new JSONObject();
-                            try { adMarker.put("is_native_ad", true); } catch (Exception ignored) {}
-                            displayList.add(adMarker);
-                            isFirstAdShown = true;
-                            itemsSinceLastAd = 0;
-                        }
-                    } else {
-                        if (itemsSinceLastAd >= repeatAdCount) {
-                            JSONObject adMarker = new JSONObject();
-                            try { adMarker.put("is_native_ad", true); } catch (Exception ignored) {}
-                            displayList.add(adMarker);
-                            itemsSinceLastAd = 0;
-                        }
-                    }
+                if (posterObj != null) {
+                    this.sourceList.add(posterObj);
                 }
-                displayList.add(posterObj);
             }
         }
+
+        this.loaderConfig = MailER_GridBatchHelper.getConfig(context, "custom_category");
+        this.displayList = new java.util.ArrayList<>();
+        MailER_GridBatchHelper.appendNextBatch(
+                this.sourceList,
+                this.displayList,
+                this.batchState,
+                this.isNativeEnabled,
+                this.firstAdCount,
+                this.repeatAdCount,
+                this.loaderConfig,
+                AD_MARKER,
+                LOADER_MARKER
+        );
     }
 
     public boolean isNativeAdPosition(int position) {
         return getItemViewType(position) == VIEW_TYPE_NATIVE_AD;
     }
 
+    public boolean isLoaderPosition(int position) {
+        return getItemViewType(position) == VIEW_TYPE_LOADER;
+    }
+
+    public void cancelPendingBatch() {
+        isLoadingNextBatch = false;
+        if (batchRunnable != null) {
+            batchHandler.removeCallbacks(batchRunnable);
+            batchRunnable = null;
+        }
+    }
+
     @Override
     public int getItemViewType(int position) {
         if (displayList != null && position >= 0 && position < displayList.size()) {
             JSONObject obj = displayList.get(position);
-            if (obj != null && obj.optBoolean("is_native_ad", false)) {
+            if (obj == AD_MARKER || (obj != null && obj.optBoolean("is_native_ad", false))) {
                 return VIEW_TYPE_NATIVE_AD;
+            }
+            if (obj == LOADER_MARKER || (obj != null && obj.optBoolean("is_loader", false))) {
+                return VIEW_TYPE_LOADER;
             }
         }
         return VIEW_TYPE_POSTER;
@@ -152,6 +181,10 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
     @NonNull
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        if (viewType == VIEW_TYPE_LOADER) {
+            View loaderView = LayoutInflater.from(context).inflate(R.layout.spawner_grid_loader_item, parent, false);
+            return new LoaderViewHolder(loaderView);
+        }
         if (viewType == VIEW_TYPE_NATIVE_AD) {
             View view = LayoutInflater.from(context).inflate(R.layout.spawner_poster_rv, parent, false);
             return new NativeAdViewHolder(view);
@@ -162,12 +195,51 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
 
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder rawHolder, int position) {
+        if (rawHolder instanceof LoaderViewHolder) {
+            if (!isLoadingNextBatch && batchState.hasPendingLoader) {
+                isLoadingNextBatch = true;
+                batchRunnable = () -> {
+                    if (context instanceof Activity) {
+                        Activity act = (Activity) context;
+                        if (act.isFinishing() || act.isDestroyed()) {
+                            isLoadingNextBatch = false;
+                            return;
+                        }
+                    }
+                    int loaderIdx = displayList.indexOf(LOADER_MARKER);
+                    if (loaderIdx >= 0) {
+                        displayList.remove(loaderIdx);
+                        notifyItemRemoved(loaderIdx);
+                    }
+                    int insertStart = displayList.size();
+                    MailER_GridBatchHelper.appendNextBatch(
+                            sourceList,
+                            displayList,
+                            batchState,
+                            isNativeEnabled,
+                            firstAdCount,
+                            repeatAdCount,
+                            loaderConfig,
+                            AD_MARKER,
+                            LOADER_MARKER
+                    );
+                    int addedCount = displayList.size() - insertStart;
+                    if (addedCount > 0) {
+                        notifyItemRangeInserted(insertStart, addedCount);
+                    }
+                    isLoadingNextBatch = false;
+                };
+                batchHandler.postDelayed(batchRunnable, loaderConfig.delayMs);
+            }
+            return;
+        }
         if (rawHolder instanceof NativeAdViewHolder) {
             NativeAdViewHolder adHolder = (NativeAdViewHolder) rawHolder;
             int adHeight = (int) (280 * context.getResources().getDisplayMetrics().density);
             boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(context);
             boolean isCached = (nativeAdUtil != null && nativeAdUtil.hasCachedAd(position));
             boolean isFailed = (nativeAdUtil != null && nativeAdUtil.isPositionFailed(position));
+            boolean canLoadNow = (nativeAdUtil != null && nativeAdUtil.canAttemptGridLoad(position));
 
             if (isFailed && !showShimmerOnFail) {
                 if (adHolder.itemView != null) {
@@ -184,7 +256,15 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
                 return;
             }
 
-            if (isCached || showShimmerOnFail) {
+            if (adHolder.native_banner_ad_container != null) {
+                adHolder.native_banner_ad_container.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+            if (!isCached && adHolder.native_banner_ad_container != null && adHolder.native_banner_ad_container.getChildCount() > 0
+                    && adHolder.native_banner_ad_container.getChildAt(0) instanceof com.google.android.gms.ads.nativead.NativeAdView) {
+                adHolder.native_banner_ad_container.removeAllViews();
+            }
+
+            if (isCached || showShimmerOnFail || canLoadNow) {
                 adHolder.itemView.setVisibility(View.VISIBLE);
                 ViewGroup.LayoutParams lp = adHolder.itemView.getLayoutParams();
                 if (lp != null) {
@@ -511,6 +591,18 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
     @Override
     public int getItemCount() {
         return displayList != null ? displayList.size() : 0;
+    }
+
+    @Override
+    public void onDetachedFromRecyclerView(@NonNull RecyclerView recyclerView) {
+        super.onDetachedFromRecyclerView(recyclerView);
+        cancelPendingBatch();
+    }
+
+    public static class LoaderViewHolder extends RecyclerView.ViewHolder {
+        public LoaderViewHolder(@NonNull View itemView) {
+            super(itemView);
+        }
     }
 
     public static class NativeAdViewHolder extends RecyclerView.ViewHolder {

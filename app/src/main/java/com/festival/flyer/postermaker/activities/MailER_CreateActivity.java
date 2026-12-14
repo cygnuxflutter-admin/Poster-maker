@@ -154,7 +154,11 @@ public class MailER_CreateActivity extends AppCompatActivity {
         camera_file = new File(getCacheDir(), ".temp.jpg");
         intent.putExtra(MediaStore.EXTRA_OUTPUT,
                 FileProvider.getUriForFile(this, BuildConfig.APPLICATION_ID + ".provider", camera_file));
-        startActivityForResult(intent, CAMERA_INTENT);
+        try {
+            startActivityForResult(intent, CAMERA_INTENT);
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            android.widget.Toast.makeText(this, "Camera not available", android.widget.Toast.LENGTH_SHORT).show();
+        }
     }
 
     public void openColorDialog() {
@@ -247,6 +251,7 @@ public class MailER_CreateActivity extends AppCompatActivity {
         super.onActivityResult(requestCode, resultCode, data);
 
         if (resultCode == RESULT_OK && requestCode == CAMERA_INTENT) {
+            if (camera_file == null) camera_file = new File(getCacheDir(), ".temp.jpg"); // lost after process death
             Uri selectedImage = Uri.fromFile(camera_file);
             startCrop(selectedImage);
         }

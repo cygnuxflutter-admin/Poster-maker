@@ -220,6 +220,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             Log.e("templateList size is", BuildConfig.FLAVOR + templateList.size());
             return templateList;
@@ -241,6 +242,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setOVERLAY_POS(cursor.getInt(12));
             templateList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         Log.e("templateList size is", "" + templateList.toString());
         return templateList;
@@ -252,6 +254,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return componentInfoList;
         }
@@ -283,6 +286,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(23));
             componentInfoList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return componentInfoList;
     }
@@ -293,6 +297,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return textInfoArrayList;
         }
@@ -326,6 +331,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(25));
             textInfoArrayList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return textInfoArrayList;
     }
@@ -495,12 +501,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
         do {
             operation = cursor.getString(cursor.getColumnIndex(OPERATION));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -511,12 +519,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return -1;
         }
         do {
             operation = cursor.getInt(cursor.getColumnIndex(CHILD_POSITION));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -527,6 +537,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return operation;
         }
@@ -534,6 +545,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             operation.x = cursor.getInt(cursor.getColumnIndex(OLD_X));
             operation.y = cursor.getInt(cursor.getColumnIndex(OLD_Y));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -545,12 +557,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
         do {
             operation = cursor.getString(cursor.getColumnIndex(CHILD_TYPE));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -568,6 +582,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
@@ -575,6 +590,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             operation.x = cursor.getInt(cursor.getColumnIndex(POS_X));
             operation.y = cursor.getInt(cursor.getColumnIndex(POS_Y));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -586,6 +602,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             Log.e("templateList size is", BuildConfig.FLAVOR + templateList.size());
             return templateList;
@@ -607,6 +624,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setOVERLAY_POS(cursor.getInt(12));
             templateList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         Log.e("templateList size is", "" + templateList.toString());
         return templateList;
@@ -618,6 +636,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return templateList;
         }
@@ -636,6 +655,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             templateList.setOVERLAY_BLUR(cursor.getInt(11));
             templateList.setOVERLAY_POS(cursor.getInt(12));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         Log.e("templateList size is", "" + templateList.toString());
         return templateList;
@@ -647,6 +667,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return componentInfoList;
         }
@@ -678,6 +699,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(23));
             componentInfoList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return componentInfoList;
     }
@@ -688,6 +710,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return textInfoArrayList;
         }
@@ -721,6 +744,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(25));
             textInfoArrayList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return textInfoArrayList;
     }
@@ -890,12 +914,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
         do {
             operation = cursor.getString(cursor.getColumnIndex(OPERATION));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -906,12 +932,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return -1;
         }
         do {
             operation = cursor.getInt(cursor.getColumnIndex(CHILD_POSITION));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -922,6 +950,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return operation;
         }
@@ -929,6 +958,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             operation.x = cursor.getInt(cursor.getColumnIndex(OLD_X));
             operation.y = cursor.getInt(cursor.getColumnIndex(OLD_Y));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -940,12 +970,14 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
         do {
             operation = cursor.getString(cursor.getColumnIndex(CHILD_TYPE));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -962,6 +994,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
@@ -969,6 +1002,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             operation.x = cursor.getInt(cursor.getColumnIndex(POS_X));
             operation.y = cursor.getInt(cursor.getColumnIndex(POS_Y));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -979,6 +1013,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return null;
         }
@@ -986,6 +1021,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             operation.x = cursor.getInt(cursor.getColumnIndex(POS_X));
             operation.y = cursor.getInt(cursor.getColumnIndex(POS_Y));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return operation;
     }
@@ -996,6 +1032,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return templateList;
         }
@@ -1014,6 +1051,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             templateList.setOVERLAY_BLUR(cursor.getInt(11));
             templateList.setOVERLAY_POS(cursor.getInt(12));
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         Log.e("templateList size is", "" + templateList.toString());
         return templateList;
@@ -1025,6 +1063,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             Log.e("templateList size is", BuildConfig.FLAVOR + templateList.size());
             return templateList;
@@ -1046,6 +1085,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setOVERLAY_POS(cursor.getInt(12));
             templateList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         Log.e("templateList size is", "" + templateList.toString());
         return templateList;
@@ -1057,6 +1097,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return componentInfoList;
         }
@@ -1088,6 +1129,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(23));
             componentInfoList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return componentInfoList;
     }
@@ -1098,6 +1140,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         SQLiteDatabase db = getReadableDatabase();
         Cursor cursor = db.rawQuery(query, null);
         if (cursor == null || cursor.getCount() <= 0 || !cursor.moveToFirst()) {
+            if (cursor != null) cursor.close();
             db.close();
             return textInfoArrayList;
         }
@@ -1131,6 +1174,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
             values.setFIELD_FOUR(cursor.getString(25));
             textInfoArrayList.add(values);
         } while (cursor.moveToNext());
+        if (cursor != null) cursor.close();
         db.close();
         return textInfoArrayList;
     }

@@ -91,7 +91,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     private TextView tvPillFestival, tvPillTrending, tvPillBusiness, tvPillCount;
     private TextView tvScreen1Title, tvScreen1Subtitle;
     private HorizontalScrollView hsvCategoryTags;
-    private TextView tvTagFestivals, tvTagBusiness, tvTagFitness, tvTagRealEstate, tvTagBirthday;
+    private TextView tvTagFestivals, tvTagBusiness, tvTagSale, tvTagBirthday, tvTagWedding, tvTagFood, tvTagNewYear;
     private View llScreen1Text;
     private boolean isScreen1ViewsBound = false;
     private boolean isScreen1EntranceDone = false;
@@ -101,27 +101,33 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     private Runnable carouselRunnable;
 
     private final int[] carouselDrawables = {
-            R.drawable.onboarding_poster_valentine,
+            R.drawable.onboarding_poster_christmas,
             R.drawable.onboarding_poster_business,
-            R.drawable.onboarding_poster_fitness,
-            R.drawable.onboarding_poster_realestate,
-            R.drawable.onboarding_poster_birthday
+            R.drawable.onboarding_poster_sale,
+            R.drawable.onboarding_poster_birthday,
+            R.drawable.onboarding_poster_wedding,
+            R.drawable.onboarding_poster_food,
+            R.drawable.onboarding_poster_newyear
     };
 
     private final String[] carouselSubtitles = {
-            "“Romantic Valentine & Festival Posters”",
+            "“Festive Christmas & Holiday Posters”",
             "“High-Impact Business & Marketing Ads”",
-            "“Inspiring Gym, Fitness & Workout Flyers”",
-            "“Luxury Real Estate & Dream Home Banners”",
-            "“Joyful Birthday & Celebration Posts”"
+            "“Eye-Catching Big Sale & Offer Flyers”",
+            "“Joyful Birthday & Celebration Posts”",
+            "“Elegant Wedding & Save-The-Date Cards”",
+            "“Delicious Food & Restaurant Menus”",
+            "“Vibrant New Year Party & Celebration Flyers”"
     };
 
     private final String[][] carouselBadges = {
-            {"💖 Valentine Special", "🔥 Trending Romance", "✨ 50% Off Today", "⭐ 10,000+ Designs"},
+            {"🎄 Christmas Sale", "❄️ Holiday Special", "🎁 70% Off Today", "⭐ 10,000+ Designs"},
             {"💼 Digital Marketing", "🚀 Boost Sales", "📈 High Converting", "⭐ Top Agency Ad"},
-            {"💪 Gym & Fitness", "🔥 Body Transformation", "⚡ Daily Workout", "🏆 New Year Goal"},
-            {"🏡 Dream Villa", "✨ Luxury Living", "🔑 Book Now", "🌟 Prime Location"},
-            {"🎂 Happy Birthday", "🎈 Big Celebration", "🎉 Special Greetings", "🎁 Gift Voucher"}
+            {"🛍️ Big Sale", "🔥 Up to 80% Off", "🏷️ Mega Deals", "✨ Limited Offer"},
+            {"🎂 Happy Birthday", "🎈 Big Celebration", "🎉 Special Greetings", "🎁 Gift Voucher"},
+            {"💍 Save The Date", "💐 Wedding Invite", "✨ Elegant Theme", "❤️ Forever Love"},
+            {"🍕 Pizza & Menu", "🍽️ Fresh Specials", "🔥 Order Now", "⭐ Chef's Choice"},
+            {"🎉 New Year 2027", "🥂 Party Night", "✨ Countdown Bash", "🎶 Live DJ & Music"}
     };
 
     // Screen 2: Studio Customization Showcase Views & Animators
@@ -166,18 +172,18 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     };
     private int bgOverlayIndex = 0;
 
-    private final String[][] fontTextPresets = {
-            {"SHUBH DIWALI", "SPECIAL FESTIVAL OFFER"},
-            {"DIWALI MEGA SALE", "FLAT 50% DISCOUNT"},
-            {"HAPPY DIWALI", "WISHES & GREETINGS"}
+    private String[][] fontTextPresets = {
+            {"BIG CHRISTMAS SALE", "80% OFF ON ENTIRE STORE"},
+            {"MERRY CHRISTMAS", "FESTIVE HOLIDAY OFFERS"},
+            {"CHRISTMAS PARTY", "SPECIAL CELEBRATION"}
     };
     private int fontPresetIndex = 0;
 
-    private final String[] badgePresets = {
-            "🔥 50% OFF",
-            "🪔 SHUBH",
-            "🎉 SPECIAL",
-            "✨ DIWALI"
+    private String[] badgePresets = {
+            "🔥 80% OFF",
+            "🎄 XMAS",
+            "🎁 SPECIAL",
+            "✨ FESTIVE"
     };
     private int badgePresetIndex = 0;
     private int effectsPresetIndex = 0;
@@ -247,8 +253,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
             }
         });
 
-        // Preload Interstitial ad for Onboarding Continue buttons
-        boolean shouldPreloadOnboardingInter = true;
+        // Onboarding Interstitial config sync (loaded on-demand on Continue click to maximize Show Rate)
         try {
             JSONObject configObj = getOnboardingConfigJson();
             if (configObj != null) {
@@ -260,33 +265,8 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 }
                 boolean onboardingInterEnabled = configObj.optBoolean("is_interstitial_enabled", configObj.optBoolean("interstitial_enabled", true));
                 preferenceClass.setBoolean("is_onboarding_inter_enabled", onboardingInterEnabled);
-
-                if (!onboardingInterEnabled) {
-                    shouldPreloadOnboardingInter = false;
-                } else {
-                    boolean anyNextInter = false;
-                    for (int s = 1; s <= 3; s++) {
-                        String sk = "onboarding_" + s;
-                        if (configObj.has(sk)) {
-                            JSONObject so = configObj.optJSONObject(sk);
-                            if (so != null && (so.optBoolean("next_interstitial", false) || so.optBoolean("show_interstitial", false) || so.optBoolean("interstitial_enabled", false))) {
-                                anyNextInter = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!anyNextInter && configObj.has("onboarding_1")) {
-                        shouldPreloadOnboardingInter = false;
-                    }
-                }
-            } else {
-                shouldPreloadOnboardingInter = getOnboardingConfigBool("is_onboarding_inter_enabled", true);
             }
         } catch (Exception ignored) {}
-
-        if (shouldPreloadOnboardingInter && currentStep == 0) {
-            ((MyApplication) getApplication()).loadInterstitialAd();
-        }
 
         updateUI();
 
@@ -836,9 +816,11 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         hsvCategoryTags = findViewById(R.id.hsvCategoryTags);
         tvTagFestivals = findViewById(R.id.tvTagFestivals);
         tvTagBusiness = findViewById(R.id.tvTagBusiness);
-        tvTagFitness = findViewById(R.id.tvTagFitness);
-        tvTagRealEstate = findViewById(R.id.tvTagRealEstate);
+        tvTagSale = findViewById(R.id.tvTagSale);
         tvTagBirthday = findViewById(R.id.tvTagBirthday);
+        tvTagWedding = findViewById(R.id.tvTagWedding);
+        tvTagFood = findViewById(R.id.tvTagFood);
+        tvTagNewYear = findViewById(R.id.tvTagNewYear);
         llScreen1Text = findViewById(R.id.llScreen1Text);
 
         isScreen1ViewsBound = (cardCenter != null);
@@ -867,22 +849,34 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 shuffleCarousel(1, 1 >= carouselIndex ? 1 : -1);
             });
         }
-        if (tvTagFitness != null) {
-            tvTagFitness.setOnClickListener(v -> {
+        if (tvTagSale != null) {
+            tvTagSale.setOnClickListener(v -> {
                 resetCarouselTimer();
                 shuffleCarousel(2, 2 >= carouselIndex ? 1 : -1);
-            });
-        }
-        if (tvTagRealEstate != null) {
-            tvTagRealEstate.setOnClickListener(v -> {
-                resetCarouselTimer();
-                shuffleCarousel(3, 3 >= carouselIndex ? 1 : -1);
             });
         }
         if (tvTagBirthday != null) {
             tvTagBirthday.setOnClickListener(v -> {
                 resetCarouselTimer();
+                shuffleCarousel(3, 3 >= carouselIndex ? 1 : -1);
+            });
+        }
+        if (tvTagWedding != null) {
+            tvTagWedding.setOnClickListener(v -> {
+                resetCarouselTimer();
                 shuffleCarousel(4, 4 >= carouselIndex ? 1 : -1);
+            });
+        }
+        if (tvTagFood != null) {
+            tvTagFood.setOnClickListener(v -> {
+                resetCarouselTimer();
+                shuffleCarousel(5, 5 >= carouselIndex ? 1 : -1);
+            });
+        }
+        if (tvTagNewYear != null) {
+            tvTagNewYear.setOnClickListener(v -> {
+                resetCarouselTimer();
+                shuffleCarousel(6, 6 >= carouselIndex ? 1 : -1);
             });
         }
 
@@ -1297,7 +1291,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
     }
 
     private void updateCategoryHighlight(int index) {
-        TextView[] chips = {tvTagFestivals, tvTagBusiness, tvTagFitness, tvTagRealEstate, tvTagBirthday};
+        TextView[] chips = {tvTagFestivals, tvTagBusiness, tvTagSale, tvTagBirthday, tvTagWedding, tvTagFood, tvTagNewYear};
         int activeBg = R.drawable.spawner_bg_chip_purple_gradient;
         int inactiveBg = R.drawable.spawner_bg_chip_grey;
 
@@ -1464,6 +1458,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         dockToolBg = findViewById(R.id.dockToolBg);
         dockToolFonts = findViewById(R.id.dockToolFonts);
         dockToolStickers = findViewById(R.id.dockToolStickers);
+        applyFestivalShowcaseTheme();
         dockToolEffects = findViewById(R.id.dockToolEffects);
 
         tvDockBg = findViewById(R.id.tvDockBg);
@@ -1740,14 +1735,14 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 break;
             case 2:
                 if (tvMiniTrayLabel != null) tvMiniTrayLabel.setText("🏷️ Stickers:");
-                if (tvChipOpt1 != null) tvChipOpt1.setText("🔥 50% OFF");
-                if (tvChipOpt2 != null) tvChipOpt2.setText("🪔 Shubh");
+                if (tvChipOpt1 != null) tvChipOpt1.setText("🔥 Best Offer");
+                if (tvChipOpt2 != null) tvChipOpt2.setText("✨ Festive");
                 if (tvChipOpt3 != null) tvChipOpt3.setText("🎉 Special");
                 break;
             case 3:
                 if (tvMiniTrayLabel != null) tvMiniTrayLabel.setText("🪄 Effects:");
                 if (tvChipOpt1 != null) tvChipOpt1.setText("✨ Sparkles");
-                if (tvChipOpt2 != null) tvChipOpt2.setText("🌟 Diya Glow");
+                if (tvChipOpt2 != null) tvChipOpt2.setText("🌟 Soft Glow");
                 if (tvChipOpt3 != null) tvChipOpt3.setText("💫 Mega Burst");
                 break;
         }
@@ -2207,6 +2202,57 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         screen2Animators.clear();
     }
 
+    private void applyFestivalShowcaseTheme() {
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.FestivalTheme theme =
+                com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.getActiveTheme(this);
+
+        int posterRes = R.drawable.onboarding_poster_business;
+        String tag = "💼 BUSINESS";
+
+        if (theme.enabled && theme.isSnowTheme()) {
+            posterRes = R.drawable.onboarding_showcase_christmas;
+            tag = "🎄 CHRISTMAS";
+            fontTextPresets = new String[][]{
+                    {"BIG CHRISTMAS SALE", "80% OFF ON ENTIRE STORE"},
+                    {"MERRY CHRISTMAS", "FESTIVE HOLIDAY OFFERS"},
+                    {"CHRISTMAS PARTY", "SPECIAL CELEBRATION"}
+            };
+            badgePresets = new String[]{"🔥 80% OFF", "🎄 XMAS", "🎁 SPECIAL", "✨ FESTIVE"};
+        } else if (theme.enabled && theme.isNewYearTheme()) {
+            posterRes = R.drawable.onboarding_showcase_newyear;
+            tag = "🎉 NEW YEAR";
+            fontTextPresets = new String[][]{
+                    {"NEW YEAR 2027", "PARTY & LIVE MUSIC"},
+                    {"HAPPY NEW YEAR", "CELEBRATION NIGHT"},
+                    {"31 DEC 2027", "OPEN DOORS AT 10 PM"}
+            };
+            badgePresets = new String[]{"🎉 2027", "🥂 PARTY", "🎶 LIVE DJ", "✨ SPECIAL"};
+        } else if (theme.enabled && theme.isValentineTheme()) {
+            posterRes = R.drawable.onboarding_showcase_valentine;
+            tag = "💖 VALENTINE";
+            fontTextPresets = new String[][]{
+                    {"VALENTINE'S PARTY", "FEBRUARY 14TH | 22:00"},
+                    {"HAPPY VALENTINE", "ROMANTIC CELEBRATION"},
+                    {"LOVE & PARTY", "SPECIAL NIGHT OFFER"}
+            };
+            badgePresets = new String[]{"💖 LOVE", "🎁 GIFT", "❤️ FEB 14", "✨ SPECIAL"};
+        } else {
+            fontTextPresets = new String[][]{
+                    {"BUSINESS FLYERS", "GROW YOUR BRAND"},
+                    {"CREATIVE WORK", "FLAT 50% OFF"},
+                    {"PRO MARKETING", "HIGH-IMPACT DESIGNS"}
+            };
+            badgePresets = new String[]{"🔥 50% OFF", "💼 BUSINESS", "🚀 PRO ADS", "✨ CREATIVE"};
+        }
+
+        if (ivCanvasPoster != null) ivCanvasPoster.setImageResource(posterRes);
+        if (ivSharePoster != null) ivSharePoster.setImageResource(posterRes);
+        if (tvCanvasTag != null) tvCanvasTag.setText(tag);
+        if (tvCanvasHeadline != null) tvCanvasHeadline.setText(fontTextPresets[0][0]);
+        if (tvCanvasSub != null) tvCanvasSub.setText(fontTextPresets[0][1]);
+        if (tvBadgeText != null) tvBadgeText.setText(badgePresets[0]);
+    }
+
     // ==========================================
     // SCREEN 3: VIRAL SOCIAL SHARING SHOWCASE
     // ==========================================
@@ -2234,6 +2280,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         llScreen3BottomArea = findViewById(R.id.llScreen3BottomArea);
 
         isScreen3ViewsBound = (cardSharePoster != null);
+        applyFestivalShowcaseTheme();
 
         if (cardShareWhatsapp != null) {
             cardShareWhatsapp.setOnClickListener(v -> bounceSocialNode(cardShareWhatsapp, bubbleWhatsappSent));

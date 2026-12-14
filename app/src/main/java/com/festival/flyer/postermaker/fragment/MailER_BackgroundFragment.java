@@ -2,6 +2,8 @@ package com.festival.flyer.postermaker.fragment;
 
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -18,6 +20,7 @@ import com.festival.flyer.postermaker.R;
 import com.festival.flyer.postermaker.adapter.MailER_BackgroundChildAdapter;
 import com.festival.flyer.postermaker.model.MailER_BgImage;
 import com.festival.flyer.postermaker.threadTask.MailER_GetBgData;
+import com.festival.flyer.postermaker.utils.MailER_GridBatchHelper;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
 
 import java.util.ArrayList;
@@ -32,6 +35,12 @@ public class MailER_BackgroundFragment extends Fragment {
     private ArrayList<MailER_BgImage> bgImages = new ArrayList<>();
     private ArrayList<MailER_BgImage> tempbgImages = new ArrayList<MailER_BgImage>();
     private MailER_PreferenceClass preferenceClass;
+    private final Handler batchHandler = new Handler(Looper.getMainLooper());
+    private Runnable batchRunnable;
+    private boolean isLoadingNextBatch = false;
+    private MailER_GridBatchHelper.BatchState batchState = new MailER_GridBatchHelper.BatchState();
+    private MailER_GridBatchHelper.GridLoaderConfig loaderConfig;
+    private MailER_BackgroundChildAdapter backgroundChildAdapter;
     public interface GetPosterListener {
         void onPosterClick(String path, boolean premium, ArrayList<MailER_BgImage> bgList, int position, String catName);
     }
@@ -59,8 +68,11 @@ public class MailER_BackgroundFragment extends Fragment {
         layoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
             @Override
             public int getSpanSize(int position) {
-                if (tempbgImages != null && position < tempbgImages.size() && tempbgImages.get(position) == null) {
-                    return 2; // Full Width (both columns) for Native Ad!
+                if (tempbgImages != null && position < tempbgImages.size()) {
+                    MailER_BgImage item = tempbgImages.get(position);
+                    if (item == null || item == MailER_BackgroundChildAdapter.LOADER_ITEM) {
+                        return 2; // Full Width (both columns) for Native Ad & Bottom Loader!
+                    }
                 }
                 return 1; // 1 column for background item
             }
@@ -97,28 +109,25 @@ public class MailER_BackgroundFragment extends Fragment {
         } catch (Exception ignored) {}
         int firstAdCount = preferenceClass.getInt("bg_first_ad_count", preferenceClass.getInt("First_rv_count", 4));
         int repeatAdCount = preferenceClass.getInt("bg_repeat_ad_count", preferenceClass.getInt("rv_count", 6));
-        int itemsSinceLastAd = 0;
+        final boolean finalNativeEnabled = isNativeEnabled;
+        loaderConfig = MailER_GridBatchHelper.getConfig(getActivity(), "backgrounds");
 
+        cancelPendingBatch();
+        batchState = new MailER_GridBatchHelper.BatchState();
         tempbgImages.clear();
-        for (int j = 0; j < bgImages.size(); j++) {
-            if (isNativeEnabled && j != 0 && firstAdCount > 0 && repeatAdCount > 0) {
-                itemsSinceLastAd++;
-                if (!TempisFirstShow) {
-                    if (itemsSinceLastAd >= firstAdCount) {
-                        tempbgImages.add(null);
-                        TempisFirstShow = true;
-                        itemsSinceLastAd = 0;
-                    }
-                } else {
-                    if (itemsSinceLastAd >= repeatAdCount) {
-                        tempbgImages.add(null);
-                        itemsSinceLastAd = 0;
-                    }
-                }
-            }
-            tempbgImages.add(bgImages.get(j));
-        }
-        MailER_BackgroundChildAdapter backgroundChildAdapter = new MailER_BackgroundChildAdapter(getActivity(), tempbgImages, cellWidth, cellHeight, (path, premium) -> {
+        MailER_GridBatchHelper.appendNextBatch(
+                bgImages,
+                tempbgImages,
+                batchState,
+                finalNativeEnabled,
+                firstAdCount,
+                repeatAdCount,
+                loaderConfig,
+                null,
+                MailER_BackgroundChildAdapter.LOADER_ITEM
+        );
+
+        backgroundChildAdapter = new MailER_BackgroundChildAdapter(getActivity(), tempbgImages, cellWidth, cellHeight, (path, premium) -> {
             int pos = 0;
             if (bgImages != null) {
                 for (int i = 0; i < bgImages.size(); i++) {
@@ -130,8 +139,49 @@ public class MailER_BackgroundFragment extends Fragment {
             }
             getPosterListener.onPosterClick(path, premium, bgImages, pos, catName);
         });
+        backgroundChildAdapter.setOnLoadMoreListener(() -> {
+            if (isLoadingNextBatch || !batchState.hasPendingLoader) return;
+            isLoadingNextBatch = true;
+            batchRunnable = () -> {
+                if (!isAdded() || getActivity() == null || getActivity().isFinishing() || getActivity().isDestroyed()) {
+                    isLoadingNextBatch = false;
+                    return;
+                }
+                int loaderIdx = tempbgImages.indexOf(MailER_BackgroundChildAdapter.LOADER_ITEM);
+                if (loaderIdx >= 0) {
+                    tempbgImages.remove(loaderIdx);
+                    backgroundChildAdapter.notifyItemRemoved(loaderIdx);
+                }
+                int insertStart = tempbgImages.size();
+                MailER_GridBatchHelper.appendNextBatch(
+                        bgImages,
+                        tempbgImages,
+                        batchState,
+                        finalNativeEnabled,
+                        firstAdCount,
+                        repeatAdCount,
+                        loaderConfig,
+                        null,
+                        MailER_BackgroundChildAdapter.LOADER_ITEM
+                );
+                int addedCount = tempbgImages.size() - insertStart;
+                if (addedCount > 0) {
+                    backgroundChildAdapter.notifyItemRangeInserted(insertStart, addedCount);
+                }
+                isLoadingNextBatch = false;
+            };
+            batchHandler.postDelayed(batchRunnable, loaderConfig.delayMs);
+        });
         template_rv.setAdapter(backgroundChildAdapter);
         template_rv.invalidate();
+    }
+
+    private void cancelPendingBatch() {
+        isLoadingNextBatch = false;
+        if (batchRunnable != null) {
+            batchHandler.removeCallbacks(batchRunnable);
+            batchRunnable = null;
+        }
     }
 
     @Override
@@ -153,7 +203,17 @@ public class MailER_BackgroundFragment extends Fragment {
     }
 
     @Override
+    public void onDestroyView() {
+        cancelPendingBatch();
+        if (backgroundChildAdapter != null) {
+            backgroundChildAdapter.destroyAds();
+        }
+        super.onDestroyView();
+    }
+
+    @Override
     public void onDestroy() {
+        cancelPendingBatch();
         super.onDestroy();
     }
 }

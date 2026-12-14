@@ -129,6 +129,7 @@ public class MailER_BGSelectionController {
     public File camera_file;
 
     public static ArrayList<MailER_BgModel> allCategoriesData = new ArrayList<>();
+    private ViewPager.OnPageChangeListener tabsPageChangeListener;
 
 
 
@@ -418,7 +419,7 @@ public class MailER_BGSelectionController {
 
         };
 
-        Volley.newRequestQueue(activity).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(activity).add(stringRequest);
 
     }
 
@@ -528,13 +529,8 @@ public class MailER_BGSelectionController {
 
         
 
-        // Re-inject More tab
-
-        MailER_BgModel moreModel = new MailER_BgModel("0", "More", new ArrayList<>());
-
-        int insertIndex = Math.min(3, filteredCategories.size());
-
-        filteredCategories.add(insertIndex, moreModel);
+        // No fake "More" page here: the normal pager has none (the tab strip adds the More tab itself).
+        // Injecting it shifted every later category by one, so tabs/"More" selection opened the wrong page.
 
         
 
@@ -802,7 +798,12 @@ public class MailER_BGSelectionController {
 
         com.festival.flyer.postermaker.adapter.MailER_BgCategoryTabAdapter finalAdapter = adapter;
 
-        viewPager.addOnPageChangeListener(new ViewPager.OnPageChangeListener() {
+        if (tabsPageChangeListener != null) {
+            // setupTabsIcons() runs again on every data/filter change; stacked listeners kept old lists
+            // alive and called updateTabsData() with them (wrong tab state / IndexOutOfBounds).
+            viewPager.removeOnPageChangeListener(tabsPageChangeListener);
+        }
+        tabsPageChangeListener = new ViewPager.OnPageChangeListener() {
 
             @Override
 
@@ -831,7 +832,8 @@ public class MailER_BGSelectionController {
 
             public void onPageScrollStateChanged(int state) {}
 
-        });
+        };
+        viewPager.addOnPageChangeListener(tabsPageChangeListener);
 
     }
 
@@ -925,7 +927,11 @@ public class MailER_BGSelectionController {
 
 
 
-        activity.startActivityForResult(intent, CAMERA_INTENT);
+        try {
+            activity.startActivityForResult(intent, CAMERA_INTENT);
+        } catch (android.content.ActivityNotFoundException | SecurityException e) {
+            android.widget.Toast.makeText(activity, "Camera not available", android.widget.Toast.LENGTH_SHORT).show();
+        }
 
 
 

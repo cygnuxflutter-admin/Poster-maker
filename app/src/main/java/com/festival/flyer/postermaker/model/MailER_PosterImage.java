@@ -8,6 +8,7 @@ public class MailER_PosterImage implements Serializable {
     String post_thumb;
     String ratio;
     boolean isPremium;
+    String sub_category = "";
 
     public MailER_PosterImage(String post_id, String post_thumb, String ratio) {
         this.post_id = Integer.parseInt(post_id);
@@ -21,6 +22,14 @@ public class MailER_PosterImage implements Serializable {
         this.post_thumb = post_thumb;
         this.ratio = ratio;
         this.isPremium = isPremium;
+    }
+
+    public String getSubCategory() {
+        return sub_category != null ? sub_category : "";
+    }
+
+    public void setSubCategory(String subCategory) {
+        this.sub_category = subCategory != null ? subCategory.trim() : "";
     }
     
     public int getCat_id() {

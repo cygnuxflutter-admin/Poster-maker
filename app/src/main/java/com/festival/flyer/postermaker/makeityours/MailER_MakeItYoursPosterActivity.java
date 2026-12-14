@@ -63,7 +63,7 @@ public class MailER_MakeItYoursPosterActivity extends AppCompatActivity {
     }
     
     private void loadPostersFromAPI() {
-        RequestQueue queue = Volley.newRequestQueue(this);
+        RequestQueue queue = com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this);
         String url = "https://cygnux.in/postermaker/API/V1/MakeItYoursAPI/posters";
         
         Log.e("MAKE_IT_YOURS_API", "Calling Poster API: " + url + " for Category ID: " + categoryId);

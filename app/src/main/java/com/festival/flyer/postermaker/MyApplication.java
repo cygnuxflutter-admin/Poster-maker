@@ -174,6 +174,20 @@ public class MyApplication extends android.app.Application {
     private Activity currentActivity;
     private android.app.Dialog noInternetDialog;
 
+    public static boolean isActivityInForegroundOrUnderAd(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) {
+            return false;
+        }
+        if (mInstance == null || mInstance.currentActivity == null) {
+            return true;
+        }
+        if (mInstance.currentActivity == activity) {
+            return true;
+        }
+        String curName = mInstance.currentActivity.getClass().getName();
+        return curName.contains("AdActivity") || curName.contains("com.google.android.gms.ads");
+    }
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -226,12 +240,15 @@ public class MyApplication extends android.app.Application {
             MobileAds.setRequestConfiguration(configuration);
         }
 
-        MobileAds.initialize(this, initializationStatus -> Log.d(" AD", " poster open ad"));
+        // Initialize the Mobile Ads SDK only once consent allows ads (returning users / no consent needed).
+        // New users who must see the consent form are initialized by MailER_ConsentGate after they answer.
+        com.festival.flyer.postermaker.adManager.MailER_ConsentGate.initializeAdsIfAllowed(this);
 
         // Reward ad preload removed from here — now preloads only in screens that use reward ads
         // (PosterEditActivity, TemplateSelectionActivity, BackgroundSelectionActivity, LikedTemplatesActivity)
 
         appOpenManager = new MailER_AppOpenManager(this);
+        com.festival.flyer.postermaker.utils.MailER_FestivalIconJobService.schedule(this);
 
         AudienceNetworkAds.initialize(this);
 
@@ -239,8 +256,8 @@ public class MyApplication extends android.app.Application {
         com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (task.isSuccessful() && task.getResult() != null) {
                 String token = task.getResult();
-                android.util.Log.e("FCM_TOKEN", "🔥🔥🔥 FIREBASE FCM TOKEN: " + token);
-                android.util.Log.e("FCM_TOKEN", "TOKEN_ONLY: " + token);
+                if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.e("FCM_TOKEN", "🔥🔥🔥 FIREBASE FCM TOKEN: " + token);
+                if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.e("FCM_TOKEN", "TOKEN_ONLY: " + token);
             } else {
                 android.util.Log.e("FCM_TOKEN", "Failed to get FCM Token: ", task.getException());
             }

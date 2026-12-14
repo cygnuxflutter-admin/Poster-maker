@@ -65,24 +65,31 @@ public class MailER_DlTemplateAsync extends AsyncTask<String, String, String> {
 
                 File file = new File(dir, fileName);
 
-                if (!file.exists()) {
+                if (!file.exists() || file.length() == 0) {
+                    // Temp file + rename, reading from the connection that has the timeouts (see MailER_DlBgAsync).
+                    File tmp = new File(dir, fileName + ".part");
                     try {
                         URL url = new URL(uri);
                         URLConnection urlConnection = url.openConnection();
                         urlConnection.setConnectTimeout(10000);
                         urlConnection.setReadTimeout(15000);
-                        urlConnection.connect();
 
-                        try (InputStream input = new BufferedInputStream(url.openStream());
-                             OutputStream output = new FileOutputStream(file)) {
-                            byte[] data = new byte[1024];
+                        try (InputStream input = new BufferedInputStream(urlConnection.getInputStream());
+                             OutputStream output = new FileOutputStream(tmp)) {
+                            byte[] data = new byte[8192];
                             int count;
                             while ((count = input.read(data)) != -1) {
+                                if (isCancelled()) throw new java.io.IOException("cancelled");
                                 output.write(data, 0, count);
                             }
                             output.flush();
                         }
+                        if (tmp.length() == 0 || (file.exists() && !file.delete()) || !tmp.renameTo(file)) {
+                            throw new java.io.IOException("could not finalize " + fileName);
+                        }
                     } catch (Exception fileEx) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
                         Log.e(TAG, "Failed downloading file [" + i + "]: " + uri + " -> " + fileEx.getMessage());
                         // Only fail completely if background image (index 0) fails
                         if (i == 0) {

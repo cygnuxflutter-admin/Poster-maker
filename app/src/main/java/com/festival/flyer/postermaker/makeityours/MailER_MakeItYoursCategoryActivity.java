@@ -56,7 +56,7 @@ public class MailER_MakeItYoursCategoryActivity extends AppCompatActivity {
     }
     
     private void loadCategoriesFromAPI() {
-        RequestQueue queue = Volley.newRequestQueue(this);
+        RequestQueue queue = com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this);
         // User provided API URL
         String url = "https://cygnux.in/postermaker/API/V1/MakeItYoursAPI/categories";
         

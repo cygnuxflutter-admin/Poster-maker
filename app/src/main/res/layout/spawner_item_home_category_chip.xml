@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="@dimen/_52sdp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/_8sdp"
+    android:background="@drawable/spawner_bg_category_chip_ripple"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center"
+    android:orientation="vertical"
+    android:paddingVertical="@dimen/_4sdp">
+
+    <FrameLayout
+        android:id="@+id/fl_home_cat_icon_box"
+        android:layout_width="@dimen/_42sdp"
+        android:layout_height="@dimen/_42sdp"
+        android:background="@drawable/spawner_bg_cat_chip_festival">
+
+        <ImageView
+            android:id="@+id/iv_home_cat_icon"
+            android:layout_width="@dimen/_24sdp"
+            android:layout_height="@dimen/_24sdp"
+            android:layout_gravity="center"
+            android:scaleType="fitCenter"
+            android:src="@drawable/spawner_ic_cat_festival" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_home_cat_name"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/_5sdp"
+        android:ellipsize="end"
+        android:fontFamily="@font/spawner_visbyroundcf_bold"
+        android:includeFontPadding="false"
+        android:maxLines="1"
+        android:text="Category"
+        android:textColor="#2D2D2D"
+        android:textSize="@dimen/_9ssp" />
+
+</LinearLayout>

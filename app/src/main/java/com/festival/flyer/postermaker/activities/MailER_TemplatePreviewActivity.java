@@ -1192,7 +1192,7 @@ public class MailER_TemplatePreviewActivity extends AppCompatActivity {
 
         };
 
-        Volley.newRequestQueue(this).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(stringRequest);
 
     }
 

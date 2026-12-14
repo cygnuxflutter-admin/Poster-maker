@@ -37,7 +37,9 @@ public class MailER_GetBgData extends AsyncTask<Void, Void, String> {
                 String field_40 = arrayJSONObject.getString(preferenceClass.getDataType("field_40"));
                 String field_41 = arrayJSONObject.getString(preferenceClass.getDataType("field_41"));
                 ArrayList<MailER_BgImage> posterThumbFullArrayList = getPostThumb(arrayJSONObject);
-                posterCoArrayList.add(new MailER_BgModel(field_40, field_41, posterThumbFullArrayList));
+                // A null list (category failed to parse) used to be added as-is and crash the grid later.
+                if (posterThumbFullArrayList != null && !posterThumbFullArrayList.isEmpty())
+                    posterCoArrayList.add(new MailER_BgModel(field_40, field_41, posterThumbFullArrayList));
             }
             return "success";
         } catch (Exception e) {
@@ -50,9 +52,14 @@ public class MailER_GetBgData extends AsyncTask<Void, Void, String> {
         ArrayList<MailER_BgImage> bgImageArrayList = new ArrayList<>();
         try {
             JSONArray field_42 = arrayJSONObject.getJSONArray(preferenceClass.getDataType("field_42"));
+            java.util.HashSet<Integer> seenIds = new java.util.HashSet<>();
             for (int j = 0; j < field_42.length(); j++) {
+              try {
                 JSONObject textJSONObject = field_42.getJSONObject(j);
                 int field_43 = textJSONObject.getInt(preferenceClass.getDataType("field_43"));
+                if (!seenIds.add(field_43)) {
+                    continue; // duplicate background id inside this category
+                }
                 String field_44 = textJSONObject.getString(preferenceClass.getDataType("field_44"));
                 String field_45 = textJSONObject.getString(preferenceClass.getDataType("field_45"));
 
@@ -60,6 +67,10 @@ public class MailER_GetBgData extends AsyncTask<Void, Void, String> {
                 int premiumCount = preferenceClass.getInt("background_premium_interval", preferenceClass.getInt("PremiumPostCount", 3));
                 boolean isPremium = premiumEnabled && (premiumCount > 0) && (j != 0) && (j % premiumCount == 0);
                 bgImageArrayList.add(new MailER_BgImage(field_43, field_44, field_45, isPremium));
+              } catch (Exception itemError) {
+                // Skip only the malformed background instead of losing the whole category.
+                itemError.printStackTrace();
+              }
             }
             return bgImageArrayList;
         } catch (Exception e) {

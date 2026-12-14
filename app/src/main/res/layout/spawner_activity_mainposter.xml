@@ -37,8 +37,16 @@
                         android:orientation="vertical"
                         android:paddingBottom="@dimen/_16sdp">
 
+                    <LinearLayout
+                        android:id="@+id/ll_home_festive_header"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingBottom="@dimen/_6sdp">
+
                     <!-- ==================== CUSTOM TOOLBAR ==================== -->
                     <RelativeLayout
+                        android:id="@+id/rl_home_toolbar"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:paddingHorizontal="@dimen/_16sdp"
@@ -54,27 +62,65 @@
                             android:orientation="horizontal"
                             android:gravity="center_vertical">
 
-                            <ImageView
-                                android:layout_width="@dimen/_36sdp"
-                                android:layout_height="@dimen/_36sdp"
-                                android:src="@drawable/spawner_app_logo"
+                            <FrameLayout
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
                                 android:layout_marginEnd="@dimen/_8sdp"
-                                android:scaleType="fitCenter" />
+                                android:clipChildren="false"
+                                android:clipToPadding="false">
+
+                                <ImageView
+                                    android:layout_width="@dimen/_36sdp"
+                                    android:layout_height="@dimen/_36sdp"
+                                    android:src="@drawable/spawner_app_logo"
+                                    android:scaleType="fitCenter" />
+
+                                <ImageView
+                                    android:id="@+id/iv_home_santa_cap"
+                                    android:layout_width="@dimen/_18sdp"
+                                    android:layout_height="@dimen/_18sdp"
+                                    android:layout_gravity="top|end"
+                                    android:layout_marginTop="-3dp"
+                                    android:layout_marginEnd="-1dp"
+                                    android:rotation="15"
+                                    android:src="@drawable/ic_festival_santa_cap"
+                                    android:visibility="gone" />
+                            </FrameLayout>
 
                             <LinearLayout
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical">
 
-                                <TextView
+                                <LinearLayout
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="Poster Maker"
-                                    android:textColor="@color/text_primary"
-                                    android:textSize="@dimen/_18ssp"
-                                    android:fontFamily="@font/spawner_visbyroundcf_bold" />
+                                    android:gravity="center_vertical"
+                                    android:orientation="horizontal">
+
+                                    <TextView
+                                        android:id="@+id/tv_home_title"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Poster Maker"
+                                        android:textColor="@color/text_primary"
+                                        android:textSize="@dimen/_18ssp"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold" />
+
+                                    <TextView
+                                        android:id="@+id/tv_home_festival_badge"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginStart="@dimen/_6sdp"
+                                        android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                        android:paddingHorizontal="@dimen/_7sdp"
+                                        android:paddingVertical="@dimen/_2sdp"
+                                        android:textSize="@dimen/_8ssp"
+                                        android:visibility="gone" />
+                                </LinearLayout>
 
                                 <TextView
+                                    android:id="@+id/tv_home_subtitle"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
                                     android:text="Create. Design. Impress."
@@ -96,6 +142,7 @@
                             android:focusable="true">
 
                             <ImageView
+                                android:id="@+id/iv_home_notification"
                                 android:layout_width="@dimen/_24sdp"
                                 android:layout_height="@dimen/_24sdp"
                                 android:layout_gravity="center"
@@ -507,6 +554,8 @@
 
                         </LinearLayout>
                     </HorizontalScrollView>
+
+                    </LinearLayout>
 
                     <!-- ==================== SECTION 4: PREMIUM 2x2 FEATURE GRID ==================== -->
                     <LinearLayout
@@ -1024,6 +1073,14 @@
 
             </androidx.core.widget.NestedScrollView>
             </com.festival.flyer.postermaker.utils.MailER_CustomSwipeRefreshLayout>
+
+            <!-- Built-in Festive Particles Overlay (Touch Pass-Through, Header-Only) -->
+            <com.festival.flyer.postermaker.utils.MailER_FestiveParticleView
+                android:id="@+id/home_festive_particles"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/_78sdp"
+                android:layout_alignParentTop="true"
+                android:visibility="gone" />
 
             <!-- ==================== AD CONTAINERS (PRESERVED) ==================== -->
                     <RelativeLayout

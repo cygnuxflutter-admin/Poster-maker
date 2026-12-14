@@ -108,6 +108,7 @@ public class MailER_AutoResizeTextView extends AppCompatTextView {
 
     public void setTypeface(Typeface tf) {
         super.setTypeface(tf);
+        resetWordSafeMax(); // a new font can change where lines break
         adjustTextSize();
     }
 
@@ -209,14 +210,75 @@ public class MailER_AutoResizeTextView extends AppCompatTextView {
         return 0;
     }
 
+    // ---- Word-safe auto-size -------------------------------------------------------------------------------
+    // Android's uniform auto-size picks the largest size that fits the box, even when that splits a word across
+    // two lines ("CONFIDEN" / "CE"). When enabled, after each layout we check for a break inside a word and, if
+    // found, lower the allowed maximum a little and let auto-size run again, down to the minimum size.
+    private int wordSafeMinPx = 0;      // 0 = feature off
+    private int wordSafeFullMaxPx = 0;
+    private int wordSafeCurrentMaxPx = 0;
+    private boolean wordSafeShrinkPending = false;
+
+    public void enableWordSafeAutoSize(int minDp, int maxDp) {
+        float d = getResources().getDisplayMetrics().density;
+        wordSafeMinPx = Math.max(1, Math.round(minDp * d));
+        wordSafeFullMaxPx = Math.max(wordSafeMinPx + 2, Math.round(maxDp * d));
+        applyWordSafeMax(wordSafeFullMaxPx);
+    }
+
+    private void applyWordSafeMax(int maxPx) {
+        if (wordSafeMinPx <= 0 || maxPx <= wordSafeMinPx) return;
+        wordSafeCurrentMaxPx = maxPx;
+        androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(
+                this, wordSafeMinPx, maxPx, 1, TypedValue.COMPLEX_UNIT_PX);
+    }
+
+    private void resetWordSafeMax() {
+        if (wordSafeMinPx > 0 && wordSafeCurrentMaxPx != wordSafeFullMaxPx) {
+            applyWordSafeMax(wordSafeFullMaxPx);
+        }
+    }
+
+    private static boolean hasBreakInsideWord(android.text.Layout layout) {
+        CharSequence t = layout.getText();
+        for (int i = 0; i < layout.getLineCount() - 1; i++) {
+            int end = layout.getLineEnd(i);
+            if (end > 0 && end < t.length()
+                    && Character.isLetterOrDigit(t.charAt(end - 1))
+                    && Character.isLetterOrDigit(t.charAt(end))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (wordSafeMinPx <= 0 || wordSafeShrinkPending) return;
+        android.text.Layout layout = getLayout();
+        if (layout == null || !hasBreakInsideWord(layout)) return;
+        int current = (int) getTextSize();
+        int next = current - Math.max(1, Math.round(current * 0.06f));
+        if (next <= wordSafeMinPx) return; // at the minimum: a single word wider than the box has to break
+        wordSafeShrinkPending = true;
+        post(() -> {
+            wordSafeShrinkPending = false;
+            applyWordSafeMax(next);
+            requestLayout(); // auto-size changes the size without a new layout pass; force one so we re-check
+        });
+    }
+
     protected void onTextChanged(CharSequence text, int start, int before, int after) {
         super.onTextChanged(text, start, before, after);
+        resetWordSafeMax();
         adjustTextSize();
     }
 
     protected void onSizeChanged(int width, int height, int oldwidth, int oldheight) {
         super.onSizeChanged(width, height, oldwidth, oldheight);
         if (width != oldwidth || height != oldheight) {
+            resetWordSafeMax();
             adjustTextSize();
         }
     }

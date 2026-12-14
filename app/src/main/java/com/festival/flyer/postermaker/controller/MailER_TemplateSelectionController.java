@@ -398,7 +398,7 @@ public class MailER_TemplateSelectionController {
 
                 DefaultRetryPolicy.DEFAULT_BACKOFF_MULT));
 
-        Volley.newRequestQueue(activity).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(activity).add(stringRequest);
 
     }
 

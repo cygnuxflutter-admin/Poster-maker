@@ -159,9 +159,11 @@ public class MailER_RatingManager {
                 // 4 or 5 Stars -> Immediately navigate to Google Play Store
                 openPlayStoreDirectly(activity);
             } else {
-                // 1, 2, or 3 Stars -> Save feedback directly to Firebase Realtime Database
+                // 1, 2, or 3 Stars -> keep the private feedback, AND still offer Google Play.
+                // Sending only happy users to Play ("review gating") is against Google Play policy.
                 String feedback = etFeedback != null ? etFeedback.getText().toString().trim() : "";
                 saveFeedbackToFirebase(activity, selectedStars, feedback);
+                openPlayStoreDirectly(activity);
             }
         });
 
@@ -199,7 +201,7 @@ public class MailER_RatingManager {
             if (feedbackContainer != null) {
                 feedbackContainer.setVisibility(View.VISIBLE);
             }
-            btnSubmit.setText("Submit Feedback");
+            btnSubmit.setText("Submit & Rate on Google Play");
             btnSubmit.setBackgroundResource(R.drawable.spawner_bg_btn_rate_feedback);
 
             switch (count) {
@@ -260,6 +262,8 @@ public class MailER_RatingManager {
      * Directly navigates to Google Play Store page of the app.
      */
     public static void openPlayStoreDirectly(@NonNull Context context) {
+        // Leaving for the Play Store: no App Open ad when the user comes back.
+        com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
         try {
             String packageName = context.getPackageName();
             Toast.makeText(context, "Opening Google Play Store...", Toast.LENGTH_SHORT).show();

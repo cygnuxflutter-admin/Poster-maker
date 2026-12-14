@@ -466,9 +466,7 @@ public class MailER_TemplateSelectionActivity extends AppCompatActivity implemen
 
 
 
-        com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_TemplateSelectionActivity.this, () -> {
-            proceedToTemplatePreview(cat_id, post_id, premium, posterList, position, catName, isAlreadyUnlocked);
-        });
+        proceedToTemplatePreview(cat_id, post_id, premium, posterList, position, catName, isAlreadyUnlocked);
 
     }
 
@@ -711,7 +709,7 @@ public class MailER_TemplateSelectionActivity extends AppCompatActivity implemen
 
         };
 
-        Volley.newRequestQueue(this).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(stringRequest);
 
 //        templateSelectionController.dismissMaterialDialog();
 

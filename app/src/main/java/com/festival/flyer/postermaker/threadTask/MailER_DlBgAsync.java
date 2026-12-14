@@ -65,24 +65,33 @@ public class MailER_DlBgAsync extends AsyncTask<String, String, String> {
 
                 File file = new File(dir, fileName);
 
-                if (!file.exists()) {
+                if (!file.exists() || file.length() == 0) {
+                    // Download into a temp file and rename only when complete. Before, the data was read from a
+                    // second connection (url.openStream()) that ignored the timeouts, and an interrupted download
+                    // left a partial file that "file.exists()" then reused forever as a broken background.
+                    File tmp = new File(dir, fileName + ".part");
                     try {
                         URL url = new URL(uri);
                         URLConnection urlConnection = url.openConnection();
                         urlConnection.setConnectTimeout(10000);
                         urlConnection.setReadTimeout(15000);
-                        urlConnection.connect();
 
-                        try (InputStream input = new BufferedInputStream(url.openStream());
-                             OutputStream output = new FileOutputStream(file)) {
-                            byte[] data = new byte[1024];
+                        try (InputStream input = new BufferedInputStream(urlConnection.getInputStream());
+                             OutputStream output = new FileOutputStream(tmp)) {
+                            byte[] data = new byte[8192];
                             int count;
                             while ((count = input.read(data)) != -1) {
+                                if (isCancelled()) throw new java.io.IOException("cancelled");
                                 output.write(data, 0, count);
                             }
                             output.flush();
                         }
+                        if (tmp.length() == 0 || (file.exists() && !file.delete()) || !tmp.renameTo(file)) {
+                            throw new java.io.IOException("could not finalize " + fileName);
+                        }
                     } catch (Exception fileEx) {
+                        //noinspection ResultOfMethodCallIgnored
+                        tmp.delete();
                         Log.e(TAG, "Failed downloading background: " + uri + " -> " + fileEx.getMessage());
                         return "error";
                     }

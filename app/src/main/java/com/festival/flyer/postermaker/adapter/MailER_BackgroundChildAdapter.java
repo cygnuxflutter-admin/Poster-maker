@@ -28,16 +28,27 @@ import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
 
 import java.util.ArrayList;
 
-public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_BackgroundChildAdapter.MyViewHolder> {
+public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+
+    public static final MailER_BgImage LOADER_ITEM = new MailER_BgImage(-9999, "", "", false);
 
     private final Activity activity;
     private final ArrayList<MailER_BgImage> bgImages;
     private final int cellWidth;
     private final int cellHeight;
     private final OnBgClickListener onBgClickListener;
+    private OnLoadMoreListener onLoadMoreListener;
     private final MailER_NativeAdUtil nativeAdUtil;
     private MailER_PreferenceClass preferenceClass;
     private final MailER_LikeManager likeManager;
+
+    public interface OnLoadMoreListener {
+        void onLoadMore();
+    }
+
+    public void setOnLoadMoreListener(OnLoadMoreListener listener) {
+        this.onLoadMoreListener = listener;
+    }
 
     public MailER_BackgroundChildAdapter(Activity activity, ArrayList<MailER_BgImage> bgImages, int cellWidth, int cellHeight, OnBgClickListener onBgClickListener) {
         this.activity = activity;
@@ -52,24 +63,38 @@ public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_B
 
     private static final int TYPE_BG = 0;
     private static final int TYPE_AD = 1;
+    private static final int TYPE_LOADER = 2;
 
     @Override
     public int getItemViewType(int position) {
-        if (position < bgImages.size() && bgImages.get(position) == null) {
-            return TYPE_AD;
+        if (position < bgImages.size()) {
+            MailER_BgImage item = bgImages.get(position);
+            if (item == null) return TYPE_AD;
+            if (item == LOADER_ITEM) return TYPE_LOADER;
         }
         return TYPE_BG;
     }
 
     @NonNull
     @Override
-    public MyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        if (viewType == TYPE_LOADER) {
+            View loaderView = LayoutInflater.from(parent.getContext()).inflate(R.layout.spawner_grid_loader_item, parent, false);
+            return new LoaderViewHolder(loaderView);
+        }
         View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.spawner_poster_rv, parent, false);
         return new MyViewHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull final MyViewHolder holder, final int position) {
+    public void onBindViewHolder(@NonNull final RecyclerView.ViewHolder rawHolder, final int position) {
+        if (rawHolder instanceof LoaderViewHolder) {
+            if (onLoadMoreListener != null) {
+                onLoadMoreListener.onLoadMore();
+            }
+            return;
+        }
+        final MyViewHolder holder = (MyViewHolder) rawHolder;
         if (bgImages.get(position) != null) {
             holder.itemView.setVisibility(View.VISIBLE);
             if (holder.rlMain != null) {
@@ -209,6 +234,7 @@ public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_B
             boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(activity);
             boolean isCached = (nativeAdUtil != null && nativeAdUtil.hasCachedAd(position));
             boolean isFailed = (nativeAdUtil != null && nativeAdUtil.isPositionFailed(position));
+            boolean canLoadNow = (nativeAdUtil != null && nativeAdUtil.canAttemptGridLoad(position));
 
             if (isFailed && !showShimmerOnFail) {
                 if (holder.itemView != null) {
@@ -226,7 +252,15 @@ public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_B
                 return;
             }
 
-            if (isCached || showShimmerOnFail) {
+            if (holder.native_banner_ad_container != null) {
+                holder.native_banner_ad_container.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+            if (!isCached && holder.native_banner_ad_container != null && holder.native_banner_ad_container.getChildCount() > 0
+                    && holder.native_banner_ad_container.getChildAt(0) instanceof com.google.android.gms.ads.nativead.NativeAdView) {
+                holder.native_banner_ad_container.removeAllViews();
+            }
+
+            if (isCached || showShimmerOnFail || canLoadNow) {
                 holder.itemView.setVisibility(View.VISIBLE);
                 if (holder.rlMain != null) holder.rlMain.setVisibility(View.VISIBLE);
                 ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
@@ -247,8 +281,11 @@ public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_B
                 }
                 holder.content_layout.setVisibility(View.GONE);
                 holder.ad_layout.setVisibility(View.VISIBLE);
+                if (holder.native_banner_ad_container != null) {
+                    holder.native_banner_ad_container.setVisibility(View.VISIBLE);
+                }
             } else {
-                // Silently load in background without flickering shimmer
+                // Throttled/skipped: collapse immediately without empty space
                 holder.itemView.setVisibility(View.GONE);
                 ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
                 if (lp != null) {
@@ -321,22 +358,45 @@ public class MailER_BackgroundChildAdapter extends RecyclerView.Adapter<MailER_B
         }
     }
 
+    /** Releases every NativeAd this grid loaded. Call when the owning screen/fragment view is destroyed. */
+    public void destroyAds() {
+        if (nativeAdUtil != null) {
+            nativeAdUtil.destroy();
+        }
+    }
+
+    /** Clears "failed" ad slots remembered for the previous list (call after the list is filtered/rebuilt). */
+    public void resetFailedAdSlots() {
+        if (nativeAdUtil != null) {
+            nativeAdUtil.resetFailedPositions();
+        }
+    }
+
     @Override
     public int getItemCount() {
         return bgImages.size();
     }
 
     @Override
-    public void onViewRecycled(@NonNull MyViewHolder holder) {
-        super.onViewRecycled(holder);
-        com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.iv_lock_shackle);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            holder.iv_image.setRenderEffect(null);
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder rawHolder) {
+        super.onViewRecycled(rawHolder);
+        if (rawHolder instanceof MyViewHolder) {
+            MyViewHolder holder = (MyViewHolder) rawHolder;
+            com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.iv_lock_shackle);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                holder.iv_image.setRenderEffect(null);
+            }
         }
     }
 
     public interface OnBgClickListener {
         void onClick(String path, boolean premium);
+    }
+
+    static class LoaderViewHolder extends RecyclerView.ViewHolder {
+        LoaderViewHolder(View itemView) {
+            super(itemView);
+        }
     }
 
     static class MyViewHolder extends RecyclerView.ViewHolder {

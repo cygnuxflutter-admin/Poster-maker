@@ -302,7 +302,7 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
                 return postMap;
             }
         };
-        com.android.volley.toolbox.Volley.newRequestQueue(this).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(stringRequest);
     }
 
     private void startIntent() {
@@ -313,5 +313,13 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
         intent.putExtra("loadUserFrame", false);
         intent.putExtra("Temp_Type", "MY_TEMP");
         startActivity(intent);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (adapter != null) {
+            adapter.destroyAds();
+        }
+        super.onDestroy();
     }
 }

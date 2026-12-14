@@ -57,6 +57,7 @@
 
                 <!-- Vibrant Poster Design Layout -->
                 <RelativeLayout
+                    android:id="@+id/rl_mini_poster_bg"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:background="@drawable/spawner_bg_mini_poster"
@@ -73,8 +74,8 @@
                         android:fontFamily="@font/spawner_visbyroundcf_bold"
                         android:paddingHorizontal="@dimen/_6sdp"
                         android:paddingVertical="@dimen/_2sdp"
-                        android:text="✨ FESTIVAL SALE"
-                        android:textColor="#E11D48"
+                        android:text="✨ STUDIO PRO"
+                        android:textColor="#7C3AED"
                         android:textSize="@dimen/_6ssp" />
 
                     <!-- Center Festival Graphic / Diya Motif Card -->
@@ -92,19 +93,21 @@
                             android:src="@drawable/spawner_app_logo" />
 
                         <TextView
+                            android:id="@+id/tv_mini_poster_title"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/_2sdp"
                             android:fontFamily="@font/spawner_visbyroundcf_bold"
-                            android:text="SHUBH DIWALI"
+                            android:text="BUSINESS FLYERS"
                             android:textColor="#FFFFFF"
                             android:textSize="@dimen/_9ssp" />
 
                         <TextView
+                            android:id="@+id/tv_mini_poster_subtitle"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:fontFamily="@font/spawner_visbyroundcf_medium"
-                            android:text="FLAT 50% OFF"
+                            android:text="CREATIVE TEMPLATES"
                             android:textColor="#FDE047"
                             android:textSize="@dimen/_7ssp" />
                     </LinearLayout>
@@ -263,13 +266,31 @@
                 android:textSize="@dimen/_11ssp" />
         </LinearLayout>
 
+        <!-- Running Santa Track (Shown on Christmas / Snow Remote Config theme) -->
+        <FrameLayout
+            android:id="@+id/fl_santa_track"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/_24sdp"
+            android:layout_marginTop="@dimen/_4sdp"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/iv_loading_santa_runner"
+                android:layout_width="@dimen/_22sdp"
+                android:layout_height="@dimen/_22sdp"
+                android:layout_gravity="bottom|start"
+                android:src="@drawable/ic_loading_santa_runner" />
+        </FrameLayout>
+
         <!-- Smooth Rounded Gradient Progress Bar -->
         <ProgressBar
             android:id="@+id/loading_progress_bar"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
             android:layout_height="@dimen/_7sdp"
-            android:layout_marginTop="@dimen/_6sdp"
+            android:layout_marginTop="@dimen/_4sdp"
             android:indeterminate="false"
             android:max="100"
             android:progress="0"

@@ -193,4 +193,12 @@ public class MailER_LikedBackgroundsActivity extends AppCompatActivity {
             adapter.notifyDataSetChanged();
         }
     }
+
+    @Override
+    protected void onDestroy() {
+        if (adapter != null) {
+            adapter.destroyAds();
+        }
+        super.onDestroy();
+    }
 }

@@ -285,7 +285,7 @@ public class MailER_SearchActivity extends AppCompatActivity {
                 return postMap;
             }
         };
-        Volley.newRequestQueue(this).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(stringRequest);
     }
 
     private void fetchTemplatesFromNetwork() {
@@ -324,7 +324,7 @@ public class MailER_SearchActivity extends AppCompatActivity {
                 return postMap;
             }
         };
-        Volley.newRequestQueue(this).add(stringRequest);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(stringRequest);
     }
 
     private void setupRecyclerView() {

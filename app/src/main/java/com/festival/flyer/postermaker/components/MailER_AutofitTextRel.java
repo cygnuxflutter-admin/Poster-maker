@@ -290,8 +290,12 @@ public class MailER_AutofitTextRel extends RelativeLayout implements MailER_Mult
         this.resizeTextView.setLayoutParams(tlp);
         this.resizeTextView.setGravity(17);
 
-        TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(resizeTextView, 10, 1000, 1, TypedValue.COMPLEX_UNIT_DIP);
-        TextViewCompat.setAutoSizeTextTypeWithDefaults(resizeTextView, TextViewCompat.AUTO_SIZE_TEXT_TYPE_UNIFORM);
+        // Auto-size so the text always fits its box. The old code called setAutoSizeTextTypeWithDefaults() right
+        // after this, which REPLACED the configuration with Android's defaults (min 12sp). Small template lines
+        // (e.g. "YOU ARE INVITED TO", website lines) could not shrink enough, wrapped, and the extra line was cut off.
+        // 4dp minimum lets those small lines fit like in the preview; paragraph texts still wrap normally.
+        // Word-safe: also shrinks a little more when the largest fitting size would split a word in two.
+        ((MailER_AutoResizeTextView) this.resizeTextView).enableWordSafeAutoSize(4, 1000);
 //        this.resizeTextView.setAutoSizeTextTypeUniformWithConfiguration(10,1000,1, TypedValue.COMPLEX_UNIT_PX);
         addView(this.delete_iv);
         this.delete_iv.setLayoutParams(dlp);

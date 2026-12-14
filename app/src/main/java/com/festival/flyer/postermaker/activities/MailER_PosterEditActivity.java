@@ -145,6 +145,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private int undoRedoActionCount = 0;
     private static int resetActionCount = 0;
     private long lastResetClickTime = 0;
+    private com.festival.flyer.postermaker.utils.MailER_EditorButtonAnimHelper buttonAnimHelper;
     private String bg_path;
     private int view_width, view_height;
     private float view_x, view_y, view_rotation;
@@ -158,6 +159,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private int distanceScroll;
     private String permission_type = "";
     private String savePath = null;
+    private Bitmap lastSavedPosterBitmap = null; // what savePath currently contains (see saveTemplateAsync)
     private String savePathWithWaterMark = null;
     private boolean isPosterSaved = false;
 
@@ -369,7 +371,14 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         progress_undo_redo = findViewById(R.id.progress_undo_redo);
 
         ImageView btn_save_template = findViewById(R.id.btn_save_template);
-        ImageView btn_save_poster = findViewById(R.id.btn_save_poster);
+        View btn_save_poster = findViewById(R.id.btn_save_poster);
+        ImageView iv_download_icon = findViewById(R.id.iv_download_icon);
+        TextView tv_reset_badge = findViewById(R.id.tv_reset_badge);
+        TextView tv_undo_badge = findViewById(R.id.tv_undo_badge);
+        TextView tv_redo_badge = findViewById(R.id.tv_redo_badge);
+        TextView tv_save_template_badge = findViewById(R.id.tv_save_template_badge);
+        TextView tv_save_poster_badge = findViewById(R.id.tv_save_poster_badge);
+        TextView tv_floating_pill = findViewById(R.id.tv_floating_pill);
 
         LinearLayout add_text = findViewById(R.id.add_text);
         LinearLayout add_sticker = findViewById(R.id.add_sticker);
@@ -453,6 +462,23 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
         btn_save_template.setOnClickListener(this);
         btn_save_poster.setOnClickListener(this);
+
+        buttonAnimHelper = new com.festival.flyer.postermaker.utils.MailER_EditorButtonAnimHelper(
+                btn_reset,
+                btn_undo,
+                btn_redo,
+                btn_save_template,
+                btn_save_poster,
+                iv_download_icon,
+                tv_reset_badge,
+                tv_undo_badge,
+                tv_redo_badge,
+                tv_save_template_badge,
+                tv_save_poster_badge,
+                tv_floating_pill
+        );
+        refreshEditorButtonAnimState();
+        buttonAnimHelper.startIdlePulse();
 
         btn_layControls = findViewById(R.id.btn_layControls);
         btn_layControls.setOnClickListener(this);
@@ -967,10 +993,82 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         }
     }
 
+    private void refreshEditorButtonAnimState() {
+        if (buttonAnimHelper == null || isFinishing() || isDestroyed()) return;
+        if (prefManager == null) {
+            prefManager = new MailER_PreferenceClass(this);
+        }
+
+        boolean resetAdEnabled = prefManager.getBoolean("editor_reset_ad_enabled", true);
+        int freeResets = prefManager.getInt("editor_free_reset_allowed", 1);
+
+        boolean undoRedoAdEnabled = prefManager.getBoolean("editor_undo_redo_ad_enabled", true);
+        int freeUndoRedo = prefManager.getInt("editor_free_undo_redo_allowed", 3);
+
+        boolean saveAdEnabled = prefManager.getBoolean("editor_save_ad_enabled", true);
+        int freeSaves = prefManager.getInt("editor_free_saves_allowed", 2);
+
+        boolean downloadAdEnabled = prefManager.getBoolean("editor_download_ad_enabled", true);
+        int freeDownloads = prefManager.getInt("editor_free_downloads_allowed", 2);
+
+        try {
+            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
+            if (rc != null) {
+                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc, this);
+                if (masterJson != null && !masterJson.isEmpty()) {
+                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
+                    org.json.JSONObject editorObj = root.optJSONObject("editor");
+                    if (editorObj != null) {
+                        org.json.JSONObject resetObj = editorObj.optJSONObject("reset");
+                        if (resetObj != null) {
+                            resetAdEnabled = resetObj.optBoolean("enabled", resetAdEnabled);
+                            freeResets = resetObj.optInt("free_resets_allowed", freeResets);
+                        }
+                        org.json.JSONObject urObj = editorObj.optJSONObject("undo_redo");
+                        if (urObj != null) {
+                            undoRedoAdEnabled = urObj.optBoolean("enabled", undoRedoAdEnabled);
+                            freeUndoRedo = urObj.optInt("free_actions_allowed", freeUndoRedo);
+                        }
+                        org.json.JSONObject saveObj = editorObj.optJSONObject("save");
+                        if (saveObj != null) {
+                            saveAdEnabled = saveObj.optBoolean("enabled", saveAdEnabled);
+                            freeSaves = saveObj.optInt("free_saves_allowed", freeSaves);
+                        }
+                        org.json.JSONObject dlObj = editorObj.optJSONObject("download");
+                        if (dlObj != null) {
+                            downloadAdEnabled = dlObj.optBoolean("enabled", downloadAdEnabled);
+                            freeDownloads = dlObj.optInt("free_downloads_allowed", freeDownloads);
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        int resetRem = Math.max(0, freeResets - resetActionCount);
+        int undoRem = Math.max(0, freeUndoRedo - undoRedoActionCount);
+        int saveRem = Math.max(0, freeSaves);
+        int dlRem = Math.max(0, freeDownloads);
+
+        boolean canUndo = undo_progress > 0;
+        boolean canRedo = redo_progress > 0;
+        boolean hasChanges = canUndo || canRedo || (txt_stkr_rel != null && txt_stkr_rel.getChildCount() > 0);
+
+        buttonAnimHelper.updateUndoRedoResetState(
+                canUndo, canRedo, hasChanges,
+                undoRem, undoRedoAdEnabled,
+                resetRem, resetAdEnabled,
+                saveRem, saveAdEnabled,
+                dlRem, downloadAdEnabled
+        );
+    }
+
     private void performResetAction() {
         if (isFinishing() || isDestroyed()) return;
 
         runOnUiThread(() -> {
+            if (buttonAnimHelper != null) {
+                buttonAnimHelper.animateResetClick();
+            }
             try {
                 MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(this);
                 dh.deleteUndoTemplateInfo();
@@ -987,6 +1085,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (btn_redo != null) {
                 btn_redo.setImageResource(R.drawable.spawner_ic_n_right_rotate);
             }
+            refreshEditorButtonAnimState();
 
             hideAllControls();
             hideStickerControl();
@@ -1147,6 +1246,13 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     private void performUndoRedoAction(boolean isUndo) {
+        if (buttonAnimHelper != null) {
+            if (isUndo) {
+                buttonAnimHelper.animateUndoClick();
+            } else {
+                buttonAnimHelper.animateRedoClick();
+            }
+        }
         hideAllControls();
         hideStickerControl();
         hideEffectControl();
@@ -1194,7 +1300,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         String adType = prefManager != null ? prefManager.getDataType("editor_undo_redo_ad_type", "reward") : "reward";
 
         btnWatchAd.setOnClickListener(v -> {
-            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_download_reward", "poster_editor");
+            MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_undo_redo_reward", "poster_editor");
             btnWatchAd.setEnabled(false);
             if ("interstitial".equalsIgnoreCase(adType)) {
                 MyApplication.showInterstitialAdWithOutCount(MailER_PosterEditActivity.this, () -> {
@@ -1627,7 +1733,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 Intent intent = new Intent("android.media.action.IMAGE_CAPTURE");
                 camera_file = new File(getCacheDir(), ".temp.jpg");
                 intent.putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(this, BuildConfig.APPLICATION_ID + ".provider", camera_file));
-                startActivityForResult(intent, SELECT_PICTURE_FROM_CAMERA);
+                try {
+                    startActivityForResult(intent, SELECT_PICTURE_FROM_CAMERA);
+                } catch (android.content.ActivityNotFoundException | SecurityException e) {
+                    Toast.makeText(this, "Camera not available", Toast.LENGTH_SHORT).show();
+                }
                 dialog.dismiss();
             }
 
@@ -1779,6 +1889,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         super.onActivityResult(requestCode, resultCode, data);
         int CROP_REQUEST_CODE = 0x2019;
         if (resultCode == RESULT_OK && requestCode == SELECT_PICTURE_FROM_CAMERA) {
+            if (this.camera_file == null) this.camera_file = new File(getCacheDir(), ".temp.jpg"); // lost after process death
             Uri selectedImage = Uri.fromFile(this.camera_file);
             imguri = selectedImage;
             Intent intent = new Intent(this, MailER_PhotoCropActivity.class);
@@ -1831,6 +1942,9 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     main_rel.invalidate();
                 }
                 new createUndoRedoAsync(false, false, "nothing", "both").execute();
+                if (buttonAnimHelper != null) {
+                    buttonAnimHelper.highlightResetButton();
+                }
             } catch (IOException e) {
                 Toast.makeText(this, "Something went wrong!!", Toast.LENGTH_SHORT).show();
                 e.printStackTrace();
@@ -2052,51 +2166,107 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         }
     }
 
-    private void saveUndoData(long templateId, MailER_DatabaseHandler dh) {
-        int childCount = txt_stkr_rel.getChildCount();
-        for (int i = 0; i < childCount; i++) {
+    /**
+     * Text/sticker state of the editor, read on the MAIN thread. The undo/redo AsyncTasks used to walk
+     * txt_stkr_rel from a background thread; an item deleted or moved meanwhile made getChildAt(i) return
+     * null or another view type, which crashed with NullPointerException / ClassCastException.
+     * Each entry is a MailER_TextInfo, a MailER_StickerInfo, or null (other view), at its child index.
+     */
+    private List<Object> snapshotEditorChildren() {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            return snapshotEditorChildrenOnMain();
+        }
+        final java.util.concurrent.atomic.AtomicReference<List<Object>> out =
+                new java.util.concurrent.atomic.AtomicReference<>(new ArrayList<>());
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            try {
+                out.set(snapshotEditorChildrenOnMain());
+            } finally {
+                latch.countDown();
+            }
+        });
+        try {
+            latch.await(3, java.util.concurrent.TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return out.get();
+    }
+
+    private List<Object> snapshotEditorChildrenOnMain() {
+        List<Object> list = new ArrayList<>();
+        if (txt_stkr_rel == null) return list;
+        for (int i = 0; i < txt_stkr_rel.getChildCount(); i++) {
             View child = txt_stkr_rel.getChildAt(i);
             if (child instanceof MailER_AutofitTextRel) {
-                MailER_TextInfo textInfo = ((MailER_AutofitTextRel) child).getTextInfo();
+                list.add(((MailER_AutofitTextRel) child).getTextInfo());
+            } else if (child instanceof MailER_ResizableStickerView) {
+                list.add(((MailER_ResizableStickerView) child).getComponentInfo());
+            } else {
+                list.add(null);
+            }
+        }
+        return list;
+    }
+
+    private void saveUndoData(long templateId, MailER_DatabaseHandler dh) {
+        List<Object> children = snapshotEditorChildren();
+        for (int i = 0; i < children.size(); i++) {
+            Object info = children.get(i);
+            if (info instanceof MailER_TextInfo) {
+                MailER_TextInfo textInfo = (MailER_TextInfo) info;
                 textInfo.setTEMPLATE_ID((int) templateId);
                 textInfo.setORDER(i);
                 textInfo.setTYPE("TEXT");
                 dh.insertUndoTextRow(textInfo);
-            } else {
-                saveUndoSticker(templateId, i, dh);
+            } else if (info instanceof MailER_StickerInfo) {
+                MailER_StickerInfo ci = (MailER_StickerInfo) info;
+                ci.setTEMPLATE_ID((int) templateId);
+                ci.setTYPE("STICKER");
+                ci.setORDER(i);
+                dh.insertUndoComponentInfoRow(ci);
             }
         }
     }
 
     private void saveUndoData(int templateId) {
+        List<Object> children = snapshotEditorChildren();
         temp_txtShapeList.clear();
-        int childCount = txt_stkr_rel.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            View child = txt_stkr_rel.getChildAt(i);
-            if (child instanceof MailER_AutofitTextRel) {
-                MailER_TextInfo textInfo = ((MailER_AutofitTextRel) child).getTextInfo();
+        for (int i = 0; i < children.size(); i++) {
+            Object info = children.get(i);
+            if (info instanceof MailER_TextInfo) {
+                MailER_TextInfo textInfo = (MailER_TextInfo) info;
                 textInfo.setTEMPLATE_ID(templateId);
                 textInfo.setORDER(i);
                 textInfo.setTYPE("TEXT");
                 temp_txtShapeList.put(textInfo.getORDER(), textInfo);
-            } else {
-                saveUndoSticker(templateId, i);
+            } else if (info instanceof MailER_StickerInfo) {
+                MailER_StickerInfo ci = (MailER_StickerInfo) info;
+                ci.setTEMPLATE_ID(templateId);
+                ci.setTYPE("STICKER");
+                ci.setORDER(i);
+                temp_txtShapeList.put(ci.getORDER(), ci);
             }
         }
     }
 
     private void saveRedoData(long templateId, MailER_DatabaseHandler dh) {
-        int childCount = txt_stkr_rel.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            View child = txt_stkr_rel.getChildAt(i);
-            if (child instanceof MailER_AutofitTextRel) {
-                MailER_TextInfo textInfo = ((MailER_AutofitTextRel) child).getTextInfo();
+        List<Object> children = snapshotEditorChildren();
+        for (int i = 0; i < children.size(); i++) {
+            Object info = children.get(i);
+            if (info instanceof MailER_TextInfo) {
+                MailER_TextInfo textInfo = (MailER_TextInfo) info;
                 textInfo.setTEMPLATE_ID((int) templateId);
                 textInfo.setORDER(i);
                 textInfo.setTYPE("TEXT");
                 dh.insertRedoTextRow(textInfo);
-            } else {
-                saveRedoSticker(templateId, i, dh);
+            } else if (info instanceof MailER_StickerInfo) {
+                MailER_StickerInfo ci = (MailER_StickerInfo) info;
+                ci.setTEMPLATE_ID((int) templateId);
+                ci.setTYPE("STICKER");
+                ci.setORDER(i);
+                dh.insertRedoComponentInfoRow(ci);
             }
         }
     }
@@ -2319,6 +2489,9 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         if (editorRewardTimerManager != null) {
             editorRewardTimerManager.destroy();
         }
+        if (buttonAnimHelper != null) {
+            buttonAnimHelper.destroy();
+        }
     }
 
     public void setOverlayImg(String effect_name) {
@@ -2521,7 +2694,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 rl_watermark.setVisibility(View.VISIBLE); // visible
 
                 if (!loadUserFrame) {
-                    new SetPosterDataAsync().execute();
+                    // Sticker positions/sizes are percentages of main_rel's size. main_rel was just resized above
+                    // (requestLayout), but the new size only exists after the next layout pass. Starting right away
+                    // sometimes scaled the stickers to the OLD size, so images (e.g. the big title artwork) landed
+                    // in the wrong place on some opens. Wait for the layout pass first (with a safety timeout).
+                    runAfterMainRelLayout(() -> new SetPosterDataAsync().execute());
                 } else {
                     new createUndoRedoAsync(false, false, "nothing", "both").execute();
                     if (mMaterialDialog != null && mMaterialDialog.isShowing())
@@ -2534,6 +2711,26 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 finish();
             }
         }
+    }
+
+    /** Runs {@code action} once, after main_rel's pending layout has been applied (or after 600 ms at most). */
+    private void runAfterMainRelLayout(Runnable action) {
+        final boolean[] done = {false};
+        final Runnable once = () -> {
+            if (done[0] || isFinishing() || isDestroyed()) return;
+            done[0] = true;
+            action.run();
+        };
+        final android.view.ViewTreeObserver vto = main_rel.getViewTreeObserver();
+        vto.addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            @Override
+            public void onGlobalLayout() {
+                if (main_rel.isLayoutRequested()) return; // still waiting for the new size
+                main_rel.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                once.run();
+            }
+        });
+        main_rel.postDelayed(once, 600);
     }
 
     @SuppressLint("StaticFieldLeak")
@@ -2720,6 +2917,9 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         @Override
         protected void onPreExecute() {
             super.onPreExecute();
+            if (buttonAnimHelper != null) {
+                buttonAnimHelper.startDownloadArrowAnim();
+            }
             isWatermarkGone = (rl_watermark == null || rl_watermark.getVisibility() == View.GONE);
             try {
                 // Pre-capture view bitmaps safely on Main UI thread before launching background thread
@@ -2739,14 +2939,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         protected String doInBackground(String... strings) {
             try {
                 // 1. Save full poster image to disk & MediaStore so it ALWAYS appears in My Creations & Gallery
-                if (savePath == null) {
-                    if (capturedPosterBitmap != null) {
-                        savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, capturedPosterBitmap);
-                        premiumPoster = isWatermarkGone;
-                    } else if (capturedThumbBitmap != null) {
-                        savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, capturedThumbBitmap);
-                        premiumPoster = isWatermarkGone;
-                    }
+                // Re-save whenever the rendered poster differs from the last saved one. Previously the first
+                // saved file was reused forever, so a download/share after further edits sent the OLD image.
+                Bitmap current = (capturedPosterBitmap != null) ? capturedPosterBitmap : capturedThumbBitmap;
+                boolean unchanged = savePath != null && current != null && lastSavedPosterBitmap != null
+                        && !lastSavedPosterBitmap.isRecycled() && current.sameAs(lastSavedPosterBitmap);
+                if (!unchanged && current != null) {
+                    savePath = MailER_BitmapUtils.saveBitmap(MailER_PosterEditActivity.this, current);
+                    premiumPoster = isWatermarkGone;
+                    lastSavedPosterBitmap = current;
                 }
 
                 // 2. Clean previous template info if editing an existing project
@@ -2807,13 +3008,22 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (save) {
                 if (path != null && !path.isEmpty()) {
                     isPosterSaved = true;
+                    if (buttonAnimHelper != null) {
+                        buttonAnimHelper.showSaveSuccessAnim(true);
+                    }
                     startIntent();
                 } else {
+                    if (buttonAnimHelper != null) {
+                        buttonAnimHelper.stopDownloadArrowAnim();
+                    }
                     Toast.makeText(MailER_PosterEditActivity.this, "Something went wrong saving the poster!", Toast.LENGTH_SHORT).show();
                 }
                 return;
             }
             isPosterSaved = true;
+            if (buttonAnimHelper != null) {
+                buttonAnimHelper.showSaveSuccessAnim(false);
+            }
             saveDialog();
         }
     }
@@ -2898,6 +3108,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (redo_progress == 0) {
                 btn_redo.setImageResource(R.drawable.spawner_ic_n_right_rotate);
             }
+            refreshEditorButtonAnimState();
             if (notify) {
                 notifyRedoData = true;
                 MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(getApplicationContext());
@@ -3159,6 +3370,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 btn_undo.setVisibility(View.VISIBLE);
                 btn_redo.setVisibility(View.VISIBLE);
                 progress_undo_redo.setVisibility(View.GONE);
+                refreshEditorButtonAnimState();
             }, 500);
         }
     }
@@ -3211,6 +3423,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (redo_progress == 0) {
                 btn_redo.setImageResource(R.drawable.spawner_ic_n_right_rotate);
             }
+            refreshEditorButtonAnimState();
             txt_stkr_rel.removeAllViews();
 
             ViewAnimator.animate(main_rel)
@@ -3273,6 +3486,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 btn_undo.setVisibility(View.VISIBLE);
                 btn_redo.setVisibility(View.VISIBLE);
                 progress_undo_redo.setVisibility(View.GONE);
+                refreshEditorButtonAnimState();
             }, 500);
 
         }
@@ -3351,6 +3565,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             if (redo_progress == 0) {
                 btn_redo.setImageResource(R.drawable.spawner_ic_n_right_rotate);
             }
+            refreshEditorButtonAnimState();
         }
     }
 

@@ -127,6 +127,11 @@ public class MailER_RewardVideoManager {
             }
         }
         AD_google_Rw = MailER_PreferenceClass.getSafeAdUnitId(AD_google_Rw, "reward");
+        if (!MailER_ConsentGate.canRequestAds(context)) {
+            // No ad may be requested before consent: grant access (same as the existing load-timeout path).
+            if (resultListener != null) resultListener.onRewardEarned();
+            return;
+        }
 
         if (AD_google_Rw == null || AD_google_Rw.isEmpty()) {
             if (resultListener != null) resultListener.onRewardEarned();

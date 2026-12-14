@@ -32,6 +32,7 @@ public class MailER_AppCacheManager {
 
     public static final String KEY_HERO_BANNERS = "hero_banners";
     public static final String KEY_TRENDING_FESTIVALS = "trending_festivals";
+    public static final String KEY_HOME_CATEGORIES = "home_categories";
     public static final String KEY_TEMPLATES = "templates_data";
     public static final String KEY_BACKGROUNDS = "backgrounds_data";
 
@@ -140,6 +141,15 @@ public class MailER_AppCacheManager {
         return getCache(context, KEY_TRENDING_FESTIVALS);
     }
 
+    public static void saveHomeCategories(Context context, String json) {
+        saveCache(context, KEY_HOME_CATEGORIES, json);
+        preloadImagesFromJson(context, json, "icon_url");
+    }
+
+    public static String getHomeCategories(Context context) {
+        return getCache(context, KEY_HOME_CATEGORIES);
+    }
+
     public static void saveTemplates(Context context, String json) {
         saveCache(context, KEY_TEMPLATES, json);
         preloadTemplateImages(context, json);
@@ -203,6 +213,24 @@ public class MailER_AppCacheManager {
             }
         };
 
+        // 2b. Prefetch Home Categories (App 1)
+        String homeCatsUrl = "https://cygnux.in/postermaker/api/v1/poster/home_categories";
+        StringRequest homeCatsReq = new StringRequest(Request.Method.POST, homeCatsUrl, response -> {
+            if (response != null && !response.trim().isEmpty()) {
+                saveHomeCategories(appContext, response);
+                Log.d(TAG, "Prefetched and saved Home Categories cache successfully");
+            }
+        }, error -> Log.e(TAG, "Home Categories prefetch error: " + error.getMessage())) {
+            @Override
+            protected Map<String, String> getParams() {
+                Map<String, String> params = new HashMap<>();
+                params.put("device", "1");
+                params.put("app_id", "1");
+                params.put("key", apiKey != null ? apiKey : "");
+                return params;
+            }
+        };
+
         // 3. Prefetch Templates & Backgrounds (if endpoints are configured)
         String baseUrl = preferenceClass.getDataType("field_51");
         String apiPath = preferenceClass.getDataType("field_34");
@@ -210,8 +238,9 @@ public class MailER_AppCacheManager {
         String bgEndpoint = preferenceClass.getDataType("field_38");
 
         try {
-            Volley.newRequestQueue(appContext).add(heroReq);
-            Volley.newRequestQueue(appContext).add(trendingReq);
+            com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(appContext).add(heroReq);
+            com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(appContext).add(trendingReq);
+            com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(appContext).add(homeCatsReq);
 
             if (baseUrl != null && !baseUrl.isEmpty() && apiPath != null && !apiPath.isEmpty()) {
                 if (templateEndpoint != null && !templateEndpoint.isEmpty()) {
@@ -232,7 +261,7 @@ public class MailER_AppCacheManager {
                             return postMap;
                         }
                     };
-                    Volley.newRequestQueue(appContext).add(templateReq);
+                    com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(appContext).add(templateReq);
                 }
 
                 if (bgEndpoint != null && !bgEndpoint.isEmpty()) {
@@ -251,7 +280,7 @@ public class MailER_AppCacheManager {
                             return postMap;
                         }
                     };
-                    Volley.newRequestQueue(appContext).add(bgReq);
+                    com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(appContext).add(bgReq);
                 }
             }
         } catch (Exception e) {

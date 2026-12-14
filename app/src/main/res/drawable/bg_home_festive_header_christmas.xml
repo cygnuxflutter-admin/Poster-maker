@@ -1,0 +1,87 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="104dp"
+    android:viewportWidth="360"
+    android:viewportHeight="104">
+
+    <!-- Deep Festive Red Gradient Sky (keeps upper 0..76 clear behind title & subtitle) -->
+    <path android:pathData="M0,0H360V104H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="180"
+                android:endY="86"
+                android:startX="180"
+                android:startY="0"
+                android:type="linear">
+                <item android:color="#B91C1C" android:offset="0.0" />
+                <item android:color="#DC2626" android:offset="0.58" />
+                <item android:color="#EF4444" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+
+    <!-- Crisp Decorative Snowflakes -->
+    <path
+        android:pathData="M188,16v10M183,21h10M184.5,17.5l7,7M191.5,17.5l-7,7"
+        android:strokeColor="#AAFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.2" />
+    <path
+        android:pathData="M294,14v9M289.5,18.5h9M290.8,15.3l6.4,6.4M297.2,15.3l-6.4,6.4"
+        android:strokeColor="#99FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.1" />
+    <path
+        android:pathData="M96,12v8M92,16h8M93.2,13.2l5.6,5.6M98.8,13.2l-5.6,5.6"
+        android:strokeColor="#77FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.0" />
+
+    <!-- Back Snow Ridge (Lowered so subtitle stays cleanly on Red) -->
+    <path
+        android:fillColor="#DCEEF8"
+        android:pathData="M0,79Q75,70 155,80T285,73Q325,68 360,78L360,104L0,104Z" />
+
+    <!-- Snowy Pine Trees Cluster on Right (Left of Notification Bell) -->
+    <path
+        android:fillColor="#166534"
+        android:pathData="M238,52L227,72h7l-5,10h18l-5,-10h7z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M238,52l-5,9c2,1.5 3.5,0.5 5,-1c1.5,1.5 3,2.5 5,1z" />
+
+    <path
+        android:fillColor="#14532D"
+        android:pathData="M259,36L244,62h8l-6,12h8l-5,10h20l-5,-10h8l-6,-12h8z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M259,36l-7,12c2.5,1.8 4.5,0.8 7,-1c2.5,1.8 4.5,2.8 7,1z" />
+    <path
+        android:fillColor="#DDF4FF"
+        android:pathData="M251,59c3,2 5.5,1 8,-0.5c2.5,1.5 5,2.5 8,0.5l2,3.5c-3.5,1.5 -6,0.5 -10,-1c-4,1.5 -6.5,2.5 -10,1z" />
+
+    <path
+        android:fillColor="#15803D"
+        android:pathData="M280,46L268,67h7l-5,12h20l-5,-12h7z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M280,46l-5.5,10c2,1.5 3.8,0.5 5.5,-1c1.7,1.5 3.5,2.5 5.5,1z" />
+
+    <path
+        android:fillColor="#166534"
+        android:pathData="M296,58L288,74h5l-3,7h12l-3,-7h5z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M296,58l-3.5,7c1.5,1 2.5,0.4 3.5,-0.6c1,1 2,1.6 3.5,0.6z" />
+
+    <!-- Puffy Foreground Snow Mound -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M0,83Q90,74 185,84T360,80L360,104L0,104Z" />
+
+    <!-- Seamless Bottom Fade into @color/home_bg -->
+    <path
+        android:fillColor="@color/home_bg"
+        android:pathData="M0,89Q95,81 190,90T360,87L360,104L0,104Z" />
+</vector>

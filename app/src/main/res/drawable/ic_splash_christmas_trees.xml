@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp"
+    android:height="110dp"
+    android:viewportWidth="360"
+    android:viewportHeight="110">
+
+    <!-- Left snowy pine tree -->
+    <path
+        android:fillColor="#26166534"
+        android:pathData="M38,34L14,76h14l-10,20h40L48,76h14z" />
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M38,34l-9,16c3,2 6,1 9,-1c3,2 6,3 9,1z" />
+
+    <!-- Small left pine -->
+    <path
+        android:fillColor="#1E15803D"
+        android:pathData="M78,56L62,86h10l-7,14h26l-7,-14h10z" />
+
+    <!-- Right snowy pine tree -->
+    <path
+        android:fillColor="#26166534"
+        android:pathData="M318,30L292,76h15l-11,22h44l-11,-22h15z" />
+    <path
+        android:fillColor="#88FFFFFF"
+        android:pathData="M318,30l-10,17c3,2 7,1 10,-1c3,2 7,3 10,1z" />
+
+    <!-- Small right pine -->
+    <path
+        android:fillColor="#1E15803D"
+        android:pathData="M276,58L260,86h10l-7,14h26l-7,-14h10z" />
+
+    <!-- Soft snow drift along bottom -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M0,96Q90,82 180,94T360,90L360,110L0,110Z" />
+</vector>

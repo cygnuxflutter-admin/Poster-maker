@@ -22,6 +22,8 @@ public class MailER_InstallReferrerHelper {
         void onAttributionFinished(String acquisitionType);
     }
 
+    private static final String PREF_PENDING_TYPE = "attribution_pending_type";
+
     public static void resolveAttribution(Context context, AttributionCallback callback) {
         if (context == null) {
             if (callback != null) callback.onAttributionFinished("unknown");
@@ -29,6 +31,18 @@ public class MailER_InstallReferrerHelper {
         }
 
         MailER_PreferenceClass pref = new MailER_PreferenceClass(context);
+
+        // A referrer answer that arrived after last launch's 2s timeout is adopted now, at the start of a
+        // launch, so the user's segment never switches in the middle of a session.
+        if (!pref.isAttributionResolved()) {
+            String pending = pref.getDataType(PREF_PENDING_TYPE, "");
+            if ("paid".equals(pending) || "organic".equals(pending)) {
+                pref.setAcquisitionType(pending);
+                pref.setAttributionResolved(true);
+                pref.setDataType(PREF_PENDING_TYPE, "");
+                Log.e("USER_TYPE_DEBUG", ">>> [LATE INSTALL REFERRER ADOPTED] USER TYPE: " + pending.toUpperCase());
+            }
+        }
 
         // Test 13: Returning User - if already definitively resolved, bypass API and use cached classification
         if (pref.isAttributionResolved()) {
@@ -73,6 +87,19 @@ public class MailER_InstallReferrerHelper {
                 public void onInstallReferrerSetupFinished(int responseCode) {
                     handler.removeCallbacks(watchdogRunnable);
                     if (isDone.get()) {
+                        // Arrived after the 2s timeout (this launch already continued as "unknown" = organic).
+                        // Keep the answer instead of discarding it: it is adopted at the next launch.
+                        try {
+                            if (responseCode == InstallReferrerClient.InstallReferrerResponse.OK) {
+                                ReferrerDetails late = referrerClient.getInstallReferrer();
+                                String lateType = (late != null) ? classifyReferrer(late.getInstallReferrer()) : "unknown";
+                                if ("paid".equals(lateType) || "organic".equals(lateType)) {
+                                    pref.setDataType(PREF_PENDING_TYPE, lateType);
+                                    if (late != null) pref.setAttributionRawReferrer(late.getInstallReferrer());
+                                    Log.e("USER_TYPE_DEBUG", ">>> [LATE INSTALL REFERRER SAVED FOR NEXT LAUNCH] " + lateType.toUpperCase());
+                                }
+                            }
+                        } catch (Exception ignored) {}
                         try { referrerClient.endConnection(); } catch (Exception ignored) {}
                         return;
                     }

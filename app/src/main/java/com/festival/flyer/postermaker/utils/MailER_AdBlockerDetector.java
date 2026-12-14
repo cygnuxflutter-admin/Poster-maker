@@ -109,19 +109,42 @@ public class MailER_AdBlockerDetector {
         }
     }
 
+    /**
+     * Blocked only on a definite signal. Previously ANY UnknownHostException/ConnectException on either host
+     * counted as "ad blocker", so a flaky mobile network showed the non-cancelable dialog whose only exit
+     * closes the app. Now: a sinkholed address (0.0.0.0 / loopback) is definite; DNS/connection failures
+     * count only if EVERY ad host fails in two rounds ~1s apart while general connectivity is fine.
+     */
     private static boolean checkAdMobDomainBlocked() {
+        int round1 = probeAdHosts();
+        if (round1 == PROBE_SINKHOLED) return true;
+        if (round1 == PROBE_OK) return false;
+        try { Thread.sleep(1000); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+        if (!checkGeneralConnectivity()) return false; // the network itself dropped: not an ad blocker
+        int round2 = probeAdHosts();
+        return round2 == PROBE_SINKHOLED || round2 == PROBE_ALL_FAILED;
+    }
+
+    private static final int PROBE_OK = 0;
+    private static final int PROBE_SINKHOLED = 1;
+    private static final int PROBE_ALL_FAILED = 2;
+
+    private static int probeAdHosts() {
         String[] adHosts = {
                 "pagead2.googlesyndication.com",
                 "googleads.g.doubleclick.net"
         };
-
+        int hardFailures = 0;
         for (String host : adHosts) {
             try {
                 InetAddress address = InetAddress.getByName(host);
-                if (address == null) return true;
+                if (address == null) {
+                    hardFailures++;
+                    continue;
+                }
                 String ip = address.getHostAddress();
                 if (ip == null || ip.equals("0.0.0.0") || ip.equals("127.0.0.1") || address.isLoopbackAddress()) {
-                    return true; // Sinkholed to local host by Private DNS or hosts file
+                    return PROBE_SINKHOLED; // Sinkholed to local host by Private DNS or hosts file
                 }
 
                 URL url = new URL("https://" + host + "/pagead/js/adsbygoogle.js");
@@ -130,14 +153,14 @@ public class MailER_AdBlockerDetector {
                 conn.setReadTimeout(2000);
                 conn.connect();
                 conn.getResponseCode();
-            } catch (java.net.UnknownHostException e) {
-                return true; // Domain resolution blocked by AdBlocker DNS
-            } catch (java.net.ConnectException e) {
-                return true; // Connection refused by AdBlocker VPN
+                return PROBE_OK; // at least one ad host is reachable
+            } catch (java.net.UnknownHostException | java.net.ConnectException e) {
+                hardFailures++;
             } catch (Exception ignored) {
+                return PROBE_OK; // timeouts / TLS hiccups are network quality, not blocking
             }
         }
-        return false;
+        return hardFailures == adHosts.length ? PROBE_ALL_FAILED : PROBE_OK;
     }
 
     private static void deliverResult(AdBlockerCallback callback, boolean result) {

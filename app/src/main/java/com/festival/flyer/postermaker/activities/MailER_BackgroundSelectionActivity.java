@@ -703,6 +703,7 @@ public class MailER_BackgroundSelectionActivity extends AppCompatActivity implem
 
 
         mode = getIntent().getStringExtra("mode");
+        if (mode == null) mode = ""; // opened without a "mode" extra (e.g. from Home/Create): avoid NPE on mode.equals(...)
 
 
 
@@ -790,6 +791,8 @@ public class MailER_BackgroundSelectionActivity extends AppCompatActivity implem
 
 
 
+            if (bgSelectionController.camera_file == null) // lost after process death
+                bgSelectionController.camera_file = new File(getCacheDir(), ".temp.jpg");
             Uri selectedImage = Uri.fromFile(bgSelectionController.camera_file);
 
 

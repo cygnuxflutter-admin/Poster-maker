@@ -307,6 +307,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
         setContentView(R.layout.spawner_activity_splash_screen);
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.applyToSplash(this);
 
 
 
@@ -483,13 +484,10 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
         MyApplication.isAdsSplash = true;
-        try {
-            ((com.festival.flyer.postermaker.MyApplication) getApplicationContext()).appOpenManager.fetchAd();
-        } catch (Exception ignored) {}
         startAttributionAndInit();
 
         // Fail-safe watchdog: Guarantees splash NEVER hangs or blocks user even if network/DB is totally dead
-        long maxSafetyCeiling = Math.max(getMinSplashTime() + 1000, 4500);
+        long maxSafetyCeiling = Math.max(getMinSplashTime() + 2000, 6500);
         splashHandler.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed() && !hasNavigated) {
                 android.util.Log.w("SplashScreen", "⚠️ Fail-safe Splash Watchdog triggered! Exiting splash to protect UX.");
@@ -585,6 +583,14 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+        // UMP consent first: no ad request is made anywhere until consent is available (see MailER_ConsentGate).
+        // If consent arrives after Remote Config, start the splash App Open request then.
+        com.festival.flyer.postermaker.adManager.MailER_ConsentGate.gatherConsent(this, () -> {
+            if (isRemoteConfigFetchDone && !isFinishing() && !isDestroyed()) {
+                prefetchSplashAppOpenIfAllowed();
+            }
+        });
+
         com.festival.flyer.postermaker.utils.MailER_InstallReferrerHelper.resolveAttribution(this, acquisitionType -> {
 
 
@@ -664,6 +670,13 @@ public class MailER_SplashScreen extends AppCompatActivity {
         com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.splashAdListener = null;
         if (splashHandler != null) {
             splashHandler.removeCallbacksAndMessages(null);
+        }
+        if (sConfigUpdateRegistration != null) {
+            // The real-time listener captured this Activity; remove it so the Splash is not leaked and a
+            // mid-session push cannot rewrite ad prefs while the user is using the app. The next launch
+            // fetches and applies the latest config.
+            sConfigUpdateRegistration.remove();
+            sConfigUpdateRegistration = null;
         }
         isSplashBufferUsed = false;
         super.onDestroy();
@@ -991,13 +1004,17 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
-        if (isSplashAppOpenEnabled) {
+        boolean isSplashBlockedByForceUpdate = false;
+        if (preferenceClass != null) {
+            int uAv = preferenceClass.getInt("UpdateAvailable", 0);
+            int fUp = preferenceClass.getInt("ForceUpdate", 0);
+            String fbVer = preferenceClass.getDataType("UpdateVersionName", "0");
+            isSplashBlockedByForceUpdate = (uAv == 1 && fUp == 1 && isVersionHigher(fbVer, BuildConfig.VERSION_NAME));
+        }
 
-
+        if (isSplashAppOpenEnabled && !hasNavigated && !isFinishing() && !isDestroyed() && !isSplashBlockedByForceUpdate) {
 
             try { ((MyApplication) getApplicationContext()).appOpenManager.fetchAd(); } catch (Exception e) {}
-
-
 
         }
 
@@ -1022,7 +1039,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
         // Only preload Interstitial in splash if App Open is disabled.
         // If App Open is enabled, we NEVER send a parallel Interstitial request (prevents wasted requests when App Open shows).
-        if (!isSplashAppOpenEnabled && isSplashFallbackInterEnabled) {
+        if (!isSplashAppOpenEnabled && isSplashFallbackInterEnabled && !hasNavigated && !isFinishing() && !isDestroyed() && !isSplashBlockedByForceUpdate) {
             try { ((MyApplication) getApplicationContext()).getInterstitialAdManager().loadAd(); } catch (Exception ignored) {}
         }
 
@@ -1445,6 +1462,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+                        com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
                         startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=" + appPackageName)));
 
 
@@ -1457,6 +1475,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+                            com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
                             startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=" + appPackageName)));
 
 
@@ -2008,15 +2027,29 @@ public class MailER_SplashScreen extends AppCompatActivity {
         }
 
         // Safety watchdog: Guarantees screen always moves forward even if any ad SDK callback fails to trigger
+        scheduleAdTransitionWatchdog(targetActivity, 10000, 0);
+
+
+
+    }
+
+    /**
+     * Guarantees the splash always moves on, but never launches the next screen underneath an ad that is
+     * still on screen (that buried the ad Activity and re-revealed it when the user pressed Back).
+     * While an ad is showing it re-checks every 2s; after ~60s in total it launches regardless.
+     */
+    private void scheduleAdTransitionWatchdog(Class<?> targetActivity, long delayMs, int recheck) {
         splashHandler.postDelayed(() -> {
-            if (!isFinishing() && !isDestroyed()) {
-                android.util.Log.w("SplashScreen", "⚠️ Ad transition watchdog triggered! Forcing target activity launch.");
-                launchTargetScreen(targetActivity);
+            if (isFinishing() || isDestroyed()) return;
+            boolean adOnScreen = com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.isShowingAd()
+                    || com.festival.flyer.postermaker.adManager.MailER_InterstitialAdManager.isAdCurrentlyActive();
+            if (adOnScreen && recheck < 25) {
+                scheduleAdTransitionWatchdog(targetActivity, 2000, recheck + 1);
+                return;
             }
-        }, 10000);
-
-
-
+            android.util.Log.w("SplashScreen", "⚠️ Ad transition watchdog triggered! Forcing target activity launch.");
+            launchTargetScreen(targetActivity);
+        }, delayMs);
     }
 
     private void launchTargetScreen(Class<?> targetActivity) {
@@ -3402,6 +3435,12 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
             defaults.put("custom_category_rv_count", 6);
 
+            defaults.put("grid_loader_enabled", true);
+
+            defaults.put("grid_loader_delay_ms", 1500);
+
+            defaults.put("grid_loader_after_ad_items", 2);
+
 
 
             defaults.put("foreground_app_open_enabled", true);
@@ -3482,7 +3521,11 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
-            parseMasterConfig(defaultMasterJson);
+            // Bundled defaults are only a first-launch seed. Once a fetched config has been applied, its values
+            // (stored in prefs) are the last valid config and must survive offline launches / failed fetches.
+            if (!preferenceClass.getBoolean(PREF_RC_APPLIED_OK, false)) {
+                parseMasterConfig(defaultMasterJson);
+            }
 
 
 
@@ -3511,18 +3554,20 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
                     Log.d("RemoteConfig", "Remote Config fetch failed or unchanged");
+                    // Offline / failed fetch: prefs still hold the last applied config. If the user's segment
+                    // changed since then (e.g. referrer resolved as paid), apply the cached activated config for
+                    // the new segment so prefs and live JSON reads agree.
+                    if (!currentConfigSegment().equals(preferenceClass.getDataType(PREF_RC_APPLIED_SEGMENT, ""))) {
+                        applyAllRemoteConfig(remoteConfig);
+                    }
 
 
 
                 }
 
-                // Pre-fetch Splash AppOpen immediately as soon as Remote Config is retrieved
-                boolean isSplashAppOpen = preferenceClass.getBoolean("splash_app_open_enabled", true)
-                        && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
-                        && (com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.AppOpenAdShow == 1);
-                if (isSplashAppOpen) {
-                    try { ((com.festival.flyer.postermaker.MyApplication) getApplicationContext()).appOpenManager.fetchAd(); } catch (Exception ignored) {}
-                }
+                // Pre-fetch Splash AppOpen immediately as soon as Remote Config is retrieved (only if still on Splash & no Force Update)
+                isRemoteConfigFetchDone = true;
+                prefetchSplashAppOpenIfAllowed();
 
 
 
@@ -3534,7 +3579,11 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
-            remoteConfig.addOnConfigUpdateListener(new com.google.firebase.remoteconfig.ConfigUpdateListener() {
+            if (sConfigUpdateRegistration != null) {
+                sConfigUpdateRegistration.remove(); // never stack listeners across Splash instances
+                sConfigUpdateRegistration = null;
+            }
+            sConfigUpdateRegistration = remoteConfig.addOnConfigUpdateListener(new com.google.firebase.remoteconfig.ConfigUpdateListener() {
 
 
 
@@ -3554,7 +3603,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
-                        if (task.isSuccessful()) {
+                        if (task.isSuccessful() && !isFinishing() && !isDestroyed()) {
 
 
 
@@ -3621,6 +3670,32 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+
+    private boolean isRemoteConfigFetchDone = false;
+    private static com.google.firebase.remoteconfig.ConfigUpdateListenerRegistration sConfigUpdateRegistration;
+    private static final String PREF_RC_APPLIED_OK = "rc_last_applied_ok";
+    private static final String PREF_RC_APPLIED_SEGMENT = "rc_last_applied_segment";
+
+    /** "paid" or "organic" ("unknown" users get the organic JSON, exactly as getMasterConfigJson selects it). */
+    private String currentConfigSegment() {
+        String t = preferenceClass != null ? preferenceClass.getAcquisitionType() : "unknown";
+        return "paid".equalsIgnoreCase(t) ? "paid" : "organic";
+    }
+
+    private void prefetchSplashAppOpenIfAllowed() {
+        if (preferenceClass == null) return;
+        boolean isSplashAppOpen = preferenceClass.getBoolean("splash_app_open_enabled", true)
+                && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
+                && (com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.AppOpenAdShow == 1);
+        int uAv = preferenceClass.getInt("UpdateAvailable", 0);
+        int fUp = preferenceClass.getInt("ForceUpdate", 0);
+        String fbVer = preferenceClass.getDataType("UpdateVersionName", "0");
+        boolean isForceUpdateBlocked = (uAv == 1 && fUp == 1 && isVersionHigher(fbVer, BuildConfig.VERSION_NAME));
+        if (isSplashAppOpen && !hasNavigated && !isFinishing() && !isDestroyed() && !isForceUpdateBlocked) {
+            // fetchAd() itself skips the request when consent is missing or an ad is already loaded/loading.
+            try { ((com.festival.flyer.postermaker.MyApplication) getApplicationContext()).appOpenManager.fetchAd(); } catch (Exception ignored) {}
+        }
+    }
 
     private boolean isRemoteKey(FirebaseRemoteConfig rc, String key, boolean isStandaloneAllowed) {
 
@@ -3739,6 +3814,11 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
                 parseMasterConfig(masterConfigStr);
+                if (lastMasterParseOk) {
+                    // Only a fully parsed config counts as "last valid config" (invalid JSON keeps the previous one).
+                    preferenceClass.setBoolean(PREF_RC_APPLIED_OK, true);
+                    preferenceClass.setDataType(PREF_RC_APPLIED_SEGMENT, currentConfigSegment());
+                }
 
 
 
@@ -5008,6 +5088,21 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+            // Grid Batch Loader Standalone Keys
+            if (isRemoteKey(remoteConfig, "grid_loader_enabled", isStandaloneAllowed)) {
+                preferenceClass.setBoolean("grid_loader_enabled", remoteConfig.getBoolean("grid_loader_enabled"));
+            }
+            if (isRemoteKey(remoteConfig, "grid_loader_delay_ms", isStandaloneAllowed)) {
+                long loaderDelay = remoteConfig.getLong("grid_loader_delay_ms");
+                preferenceClass.setInt("grid_loader_delay_ms", (int) loaderDelay);
+            }
+            if (isRemoteKey(remoteConfig, "grid_loader_after_ad_items", isStandaloneAllowed)) {
+                long afterAdItems = remoteConfig.getLong("grid_loader_after_ad_items");
+                if (afterAdItems >= 0) {
+                    preferenceClass.setInt("grid_loader_after_ad_items", (int) afterAdItems);
+                }
+            }
+
             // Search Interstitial Standalone Keys
 
 
@@ -5882,7 +5977,11 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+    /** True only when the last parseMasterConfig() call ran to the end without an exception. */
+    private boolean lastMasterParseOk = false;
+
     private void parseMasterConfig(String configJsonStr) {
+        lastMasterParseOk = false;
 
 
 
@@ -7301,6 +7400,26 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
 
+
+            // 7a-2. Grid Batch Loader Config (Global + Section-level support)
+            com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.syncFromMasterJson(this, configJsonStr);
+            com.festival.flyer.postermaker.utils.MailER_AppIconManager.syncFromMasterJson(this, configJsonStr);
+            runOnUiThread(() -> com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.applyToSplash(MailER_SplashScreen.this));
+            if (root.has("grid_loader")) {
+                org.json.JSONObject glObj = root.optJSONObject("grid_loader");
+                if (glObj != null) {
+                    preferenceClass.setBoolean("grid_loader_enabled", glObj.optBoolean("enabled", true));
+                    int delayMs = glObj.optInt("delay_ms", glObj.optInt("loader_delay_ms", 1500));
+                    if (glObj.has("delay_seconds")) {
+                        delayMs = (int) (glObj.optDouble("delay_seconds", 1.5) * 1000.0);
+                    } else if (glObj.has("loader_delay_seconds")) {
+                        delayMs = (int) (glObj.optDouble("loader_delay_seconds", 1.5) * 1000.0);
+                    }
+                    preferenceClass.setInt("grid_loader_delay_ms", Math.max(0, delayMs));
+                    int afterItems = glObj.optInt("after_ad_items", glObj.optInt("loader_after_ad_items", 2));
+                    preferenceClass.setInt("grid_loader_after_ad_items", Math.max(0, afterItems));
+                }
+            }
 
             // 7b. My Creation Screen
 
@@ -9354,6 +9473,7 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
             Log.d("RemoteConfig", "app_ad_config parsed and applied successfully!");
+            lastMasterParseOk = true;
 
 
 

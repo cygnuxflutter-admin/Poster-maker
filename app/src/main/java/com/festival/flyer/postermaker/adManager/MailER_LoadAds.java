@@ -128,7 +128,7 @@ public class MailER_LoadAds {
     }
 
     public static void loadCollapsibleBanner(Activity activity, FrameLayout mainLayout, RelativeLayout relativeLayout, ShimmerFrameLayout shimmer_view_container, String customAdUnitId) {
-        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0) {
+        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity)) {
             if (shimmer_view_container != null) {
                 shimmer_view_container.stopShimmer();
                 shimmer_view_container.setVisibility(android.view.View.GONE);
@@ -406,7 +406,7 @@ public class MailER_LoadAds {
     }
 
     public static void loadAdmobBannerAd(Activity activity, RelativeLayout mainLayout, ShimmerFrameLayout shimmer_view_container, String customAdUnitId) {
-        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0) {
+        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity)) {
             if (shimmer_view_container != null) {
                 shimmer_view_container.stopShimmer();
                 shimmer_view_container.setVisibility(android.view.View.GONE);

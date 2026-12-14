@@ -23,15 +23,26 @@ import com.festival.flyer.postermaker.utils.MailER_TemplateLikeManager;
 
 import java.util.ArrayList;
 
-public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_PosterGroupChildAdapter.MyViewHolder> {
+public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+
+    public static final MailER_PosterImage LOADER_ITEM = new MailER_PosterImage("-9999", "", "", false);
 
     private final Activity activity;
     private final ArrayList<MailER_PosterImage> posterThumbLists;
     private final int cellWidth, cellHeight, cat_id;
     private final OnPosterClickListener onPosterClickListener;
+    private OnLoadMoreListener onLoadMoreListener;
     private final MailER_NativeAdUtil nativeAdUtil;
     private MailER_PreferenceClass preferenceClass;
     private MailER_TemplateLikeManager likeManager;
+
+    public interface OnLoadMoreListener {
+        void onLoadMore();
+    }
+
+    public void setOnLoadMoreListener(OnLoadMoreListener listener) {
+        this.onLoadMoreListener = listener;
+    }
 
     public MailER_PosterGroupChildAdapter(Activity activity, ArrayList<MailER_PosterImage> posterThumbLists, int cat_id, int cellWidth, int cellHeight, OnPosterClickListener onPosterClickListener) {
         this.activity = activity;
@@ -47,24 +58,38 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
 
     private static final int TYPE_POSTER = 0;
     private static final int TYPE_AD = 1;
+    private static final int TYPE_LOADER = 2;
 
     @Override
     public int getItemViewType(int position) {
-        if (position < posterThumbLists.size() && posterThumbLists.get(position) == null) {
-            return TYPE_AD;
+        if (position < posterThumbLists.size()) {
+            MailER_PosterImage item = posterThumbLists.get(position);
+            if (item == null) return TYPE_AD;
+            if (item == LOADER_ITEM) return TYPE_LOADER;
         }
         return TYPE_POSTER;
     }
 
     @NonNull
     @Override
-    public MyViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+    public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        if (viewType == TYPE_LOADER) {
+            View loaderView = LayoutInflater.from(parent.getContext()).inflate(R.layout.spawner_grid_loader_item, parent, false);
+            return new LoaderViewHolder(loaderView);
+        }
         View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.spawner_poster_rv, parent, false);
         return new MyViewHolder(view);
     }
 
     @Override
-    public void onBindViewHolder(@NonNull final MyViewHolder holder, final int position) {
+    public void onBindViewHolder(@NonNull final RecyclerView.ViewHolder rawHolder, final int position) {
+        if (rawHolder instanceof LoaderViewHolder) {
+            if (onLoadMoreListener != null) {
+                onLoadMoreListener.onLoadMore();
+            }
+            return;
+        }
+        final MyViewHolder holder = (MyViewHolder) rawHolder;
         if (posterThumbLists.get(position) != null) {
             holder.itemView.setVisibility(View.VISIBLE);
             if (holder.rlMain != null) {
@@ -149,9 +174,12 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
                 holder.iv_like.setVisibility(View.VISIBLE);
                 holder.iv_like.setImageResource(likeManager.isLiked(posterThumbLists.get(position).getPost_id()) ? R.drawable.spawner_ic_heart_filled : R.drawable.spawner_ic_heart_outline);
                 holder.iv_like.setOnClickListener(v -> {
-                    posterThumbLists.get(position).setCat_id(cat_id);
-                    likeManager.toggleLike(posterThumbLists.get(position));
-                    holder.iv_like.setImageResource(likeManager.isLiked(posterThumbLists.get(position).getPost_id()) ? R.drawable.spawner_ic_heart_filled : R.drawable.spawner_ic_heart_outline);
+                    // Resolve the item at click time: the bind-time position goes stale after list changes.
+                    MailER_PosterImage clicked = getPosterAt(holder);
+                    if (clicked == null) return;
+                    if (cat_id != 0) clicked.setCat_id(cat_id);
+                    likeManager.toggleLike(clicked);
+                    holder.iv_like.setImageResource(likeManager.isLiked(clicked.getPost_id()) ? R.drawable.spawner_ic_heart_filled : R.drawable.spawner_ic_heart_outline);
                     com.festival.flyer.postermaker.utils.MailER_TouchFeedbackHelper.animateHeartPop(holder.iv_like);
                 });
             }
@@ -160,11 +188,13 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
                 if (holder.iv_image.getDrawable() == null) {
                     return;
                 }
-                int actualCatId = cat_id != 0 ? cat_id : posterThumbLists.get(position).getCat_id();
-                int clickPostId = posterThumbLists.get(position).getPost_id();
+                MailER_PosterImage clicked = getPosterAt(holder);
+                if (clicked == null) return;
+                int actualCatId = cat_id != 0 ? cat_id : clicked.getCat_id();
+                int clickPostId = clicked.getPost_id();
                 boolean currentLocked = holder.iv_lock.getVisibility() == View.VISIBLE;
                 String screen = (activity != null) ? MailER_AnalyticsManager.getNormalizedScreenName(activity) : "poster_grid";
-                String thumb = posterThumbLists.get(position).getPost_thumb();
+                String thumb = clicked.getPost_thumb();
                 String posterName = "poster_" + actualCatId + "_" + clickPostId;
                 if (thumb != null && !thumb.isEmpty()) {
                     try {
@@ -187,6 +217,7 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
             boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(activity);
             boolean isCached = (nativeAdUtil != null && nativeAdUtil.hasCachedAd(position));
             boolean isFailed = (nativeAdUtil != null && nativeAdUtil.isPositionFailed(position));
+            boolean canLoadNow = (nativeAdUtil != null && nativeAdUtil.canAttemptGridLoad(position));
 
             if (isFailed && !showShimmerOnFail) {
                 if (holder.itemView != null) {
@@ -204,7 +235,15 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
                 return;
             }
 
-            if (isCached || showShimmerOnFail) {
+            if (holder.native_banner_ad_container != null) {
+                holder.native_banner_ad_container.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+            }
+            if (!isCached && holder.native_banner_ad_container != null && holder.native_banner_ad_container.getChildCount() > 0
+                    && holder.native_banner_ad_container.getChildAt(0) instanceof com.google.android.gms.ads.nativead.NativeAdView) {
+                holder.native_banner_ad_container.removeAllViews();
+            }
+
+            if (isCached || showShimmerOnFail || canLoadNow) {
                 holder.itemView.setVisibility(View.VISIBLE);
                 if (holder.rlMain != null) holder.rlMain.setVisibility(View.VISIBLE);
                 ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
@@ -225,8 +264,11 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
                 }
                 holder.content_layout.setVisibility(View.GONE);
                 holder.ad_layout.setVisibility(View.VISIBLE);
+                if (holder.native_banner_ad_container != null) {
+                    holder.native_banner_ad_container.setVisibility(View.VISIBLE);
+                }
             } else {
-                // Silently load in background without flickering shimmer
+                // Throttled/skipped: collapse immediately without empty space
                 holder.itemView.setVisibility(View.GONE);
                 ViewGroup.LayoutParams lp = holder.itemView.getLayoutParams();
                 if (lp != null) {
@@ -299,22 +341,52 @@ public class MailER_PosterGroupChildAdapter extends RecyclerView.Adapter<MailER_
         }
     }
 
+    private MailER_PosterImage getPosterAt(RecyclerView.ViewHolder holder) {
+        int pos = holder.getBindingAdapterPosition();
+        if (pos == RecyclerView.NO_POSITION || pos < 0 || pos >= posterThumbLists.size()) return null;
+        MailER_PosterImage item = posterThumbLists.get(pos);
+        return (item == null || item == LOADER_ITEM) ? null : item;
+    }
+
+    /** Releases every NativeAd this grid loaded. Call when the owning screen/fragment view is destroyed. */
+    public void destroyAds() {
+        if (nativeAdUtil != null) {
+            nativeAdUtil.destroy();
+        }
+    }
+
+    /** Clears "failed" ad slots remembered for the previous list (call after the list is filtered/rebuilt). */
+    public void resetFailedAdSlots() {
+        if (nativeAdUtil != null) {
+            nativeAdUtil.resetFailedPositions();
+        }
+    }
+
     @Override
     public int getItemCount() {
         return posterThumbLists.size();
     }
 
     @Override
-    public void onViewRecycled(@NonNull MyViewHolder holder) {
-        super.onViewRecycled(holder);
-        com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.iv_lock_shackle);
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            holder.iv_image.setRenderEffect(null);
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder rawHolder) {
+        super.onViewRecycled(rawHolder);
+        if (rawHolder instanceof MyViewHolder) {
+            MyViewHolder holder = (MyViewHolder) rawHolder;
+            com.festival.flyer.postermaker.utils.MailER_LockAnimationHelper.stopLockAnimation(holder.iv_lock_shackle);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                holder.iv_image.setRenderEffect(null);
+            }
         }
     }
 
     public interface OnPosterClickListener {
         void onPosterClick(int cat_id, int post_id, boolean premium);
+    }
+
+    static class LoaderViewHolder extends RecyclerView.ViewHolder {
+        LoaderViewHolder(View itemView) {
+            super(itemView);
+        }
     }
 
     static class MyViewHolder extends RecyclerView.ViewHolder {

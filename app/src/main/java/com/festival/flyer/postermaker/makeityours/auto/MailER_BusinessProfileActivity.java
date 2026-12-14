@@ -51,7 +51,7 @@ public class MailER_BusinessProfileActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.spawner_activity_business_profile);
 
-        requestQueue = Volley.newRequestQueue(this);
+        requestQueue = com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this);
 
         iv_business_logo = findViewById(R.id.iv_business_logo);
         btn_save_profile = findViewById(R.id.btn_save_profile);
@@ -427,11 +427,19 @@ public class MailER_BusinessProfileActivity extends AppCompatActivity {
                 Map<String, DataPart> params = new HashMap<>();
                 if (!base64Logo.isEmpty()) {
                     // Convert base64 back to byte array for upload
-                    byte[] decodedString = android.util.Base64.decode(base64Logo, android.util.Base64.DEFAULT);
+                    // The gallery path stores "data:image/png;base64,<data>". Decoding that whole string (prefix
+                    // included) produced corrupted bytes, so the uploaded logo was broken. Strip the prefix first.
+                    String rawBase64 = base64Logo;
+                    int comma = rawBase64.indexOf(',');
+                    if (rawBase64.startsWith("data:") && comma >= 0) rawBase64 = rawBase64.substring(comma + 1);
+                    byte[] decodedString = android.util.Base64.decode(rawBase64, android.util.Base64.DEFAULT);
                     params.put("logo", new DataPart("logo.png", decodedString, "image/png"));
                 } else if (selectedLogoUri != null && !selectedLogoUri.isEmpty() && !selectedLogoUri.startsWith("http")) {
                     try {
-                        java.io.InputStream iStream = getContentResolver().openInputStream(android.net.Uri.parse(selectedLogoUri));
+                        // selectedLogoUri may be a plain file path (internal copy) or a content:// URI.
+                        java.io.InputStream iStream = selectedLogoUri.startsWith("/")
+                                ? new java.io.FileInputStream(selectedLogoUri)
+                                : getContentResolver().openInputStream(android.net.Uri.parse(selectedLogoUri));
                         byte[] inputData = getBytes(iStream);
                         params.put("logo", new DataPart("logo.jpg", inputData, "image/jpeg"));
                     } catch (Exception e) {

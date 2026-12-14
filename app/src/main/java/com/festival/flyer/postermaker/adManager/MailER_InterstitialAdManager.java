@@ -345,6 +345,9 @@ public class MailER_InterstitialAdManager {
         if (mInterstitialAd != null || isLoading) {
             return;
         }
+        if (!MailER_ConsentGate.canRequestAds(context)) {
+            return; // no ad requests before UMP consent is available
+        }
 
         boolean isEnabled = isInterstitialEnabled(context);
         boolean isOnboardingDone = preferenceClass.getRateSubmited("isOnboardingDone");
@@ -459,6 +462,14 @@ public class MailER_InterstitialAdManager {
         }
 
         if (mInterstitialAd != null) {
+            if (!canShowOnScreenNow(activity)) {
+                // The user left the app or this screen (e.g. while the loading dialog was up). Showing now would
+                // put a full-screen ad over whatever they return to, so keep the ad cached and continue the flow.
+                Log.d(TAG, "Interstitial not shown: app/screen is not in the foreground. Ad kept for the next placement.");
+                isShowingFullScreenAd = false;
+                safeCallback.onAdClose();
+                return;
+            }
             isShowingFullScreenAd = true;
             adShowStartTime = SystemClock.elapsedRealtime();
 
@@ -514,11 +525,8 @@ public class MailER_InterstitialAdManager {
             mInterstitialAd.show(activity);
         } else {
             if (activity.getClass().getSimpleName().contains("SplashScreen")) {
-                Log.d(TAG, "Fallback Interstitial not preloaded on Splash Screen. Skipping wait to prevent splash freeze!");
+                Log.d(TAG, "Fallback Interstitial not preloaded on Splash Screen. Skipping wait to protect UX & Show Rate!");
                 safeCallback.onAdClose();
-                if (!isLoading) {
-                    loadAd();
-                }
                 return;
             }
 
@@ -536,8 +544,10 @@ public class MailER_InterstitialAdManager {
                     progressDialog.show();
                 }
             }
+            final int myWaitToken = ++pendingWaitToken;
             new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
-                if (pendingActivity != null && pendingInterface != null) {
+                // Token check: a timeout left over from an earlier wait must not cancel a newer one.
+                if (myWaitToken == pendingWaitToken && pendingActivity != null && pendingInterface != null) {
                     if (progressDialog != null && progressDialog.isShowing()) {
                         try { progressDialog.dismiss(); } catch (Exception ignored) {}
                     }
@@ -547,11 +557,41 @@ public class MailER_InterstitialAdManager {
                     isShowingFullScreenAd = false;
                     if (inf != null) inf.onAdClose();
                 }
-            }, 4000);
+            }, 5500);
             if (!isLoading) {
                 loadAd();
             }
+            if (!isLoading && mInterstitialAd == null && pendingInterface == safeCallback) {
+                // loadAd() refused to make a request (disabled, cap/cooldown, empty ID or no consent).
+                // Nothing is coming, so don't hold the user on the loading dialog for 5.5 seconds.
+                if (progressDialog != null && progressDialog.isShowing()) {
+                    try { progressDialog.dismiss(); } catch (Exception ignored) {}
+                }
+                pendingActivity = null;
+                pendingInterface = null;
+                pendingWaitToken++;
+                isShowingFullScreenAd = false;
+                safeCallback.onAdClose();
+            }
         }
+    }
+
+    private int pendingWaitToken = 0;
+
+    /** True only when the app is in the foreground and this activity is at least started (not paused in the background). */
+    private static boolean canShowOnScreenNow(Activity activity) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
+        try {
+            if (!androidx.lifecycle.ProcessLifecycleOwner.get().getLifecycle().getCurrentState()
+                    .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                return false;
+            }
+            if (activity instanceof androidx.lifecycle.LifecycleOwner) {
+                return ((androidx.lifecycle.LifecycleOwner) activity).getLifecycle().getCurrentState()
+                        .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED);
+            }
+        } catch (Exception ignored) {}
+        return true;
     }
 
     // =========================================================================

@@ -216,9 +216,9 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
     private int currentSearchHintIndex = 0;
 
-    private final String[] searchHints = new String[]{
+    private String[] searchHints = new String[]{
 
-            "Festival Posters 🪔",
+            "Festival Posters 🎉",
 
             "Birthday Wishes 🎂",
 
@@ -230,13 +230,31 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
             "Creative Backgrounds 🎨",
 
-            "Diwali Celebrations 🪔",
+            "Holiday Celebrations ✨",
 
             "Trending Templates ✨"
 
     };
 
 
+
+    private void updateFestivalSearchHints() {
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.FestivalTheme theme =
+                com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.getActiveTheme(this);
+        if (theme.enabled && theme.isSnowTheme()) {
+            searchHints[0] = "Christmas Posters 🎄";
+            searchHints[6] = "Christmas Sale & Gifts 🎁";
+        } else if (theme.enabled && theme.isNewYearTheme()) {
+            searchHints[0] = "New Year Posters 🎉";
+            searchHints[6] = "2027 Party & Flyers 🥂";
+        } else if (theme.enabled && theme.isValentineTheme()) {
+            searchHints[0] = "Valentine Posters 💖";
+            searchHints[6] = "Romantic Wishes & Cards 🌹";
+        } else {
+            searchHints[0] = "Festival Posters 🎉";
+            searchHints[6] = "Holiday Celebrations ✨";
+        }
+    }
 
     private final Runnable searchHintRunnable = new Runnable() {
 
@@ -312,7 +330,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken().addOnCompleteListener(task -> {
             if (task.isSuccessful()) {
                 String fcmToken = task.getResult();
-                android.util.Log.d("FCM_TOKEN", "Direct FCM Token: " + fcmToken);
+                if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.d("FCM_TOKEN", "Direct FCM Token: " + fcmToken);
                 registerFCMTokenWithBackend(fcmToken);
             }
         });
@@ -365,7 +383,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
             String subscriptionId = OneSignal.getUser().getPushSubscription().getId();
 
-            android.util.Log.d("FCM_TOKEN", "OneSignal Push Token: " + pushToken);
+            if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.d("FCM_TOKEN", "OneSignal Push Token: " + pushToken);
 
             android.util.Log.d("FCM_TOKEN", "OneSignal Subscription ID: " + subscriptionId);
 
@@ -381,9 +399,9 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
                 String fcmToken = task.getResult();
 
-                android.util.Log.e("FCM_TOKEN", "🔥🔥🔥 FIREBASE FCM TOKEN: " + fcmToken);
+                if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.e("FCM_TOKEN", "🔥🔥🔥 FIREBASE FCM TOKEN: " + fcmToken);
 
-                android.util.Log.e("FCM_TOKEN", "TOKEN_ONLY: " + fcmToken);
+                if (com.festival.flyer.postermaker.BuildConfig.DEBUG) android.util.Log.e("FCM_TOKEN", "TOKEN_ONLY: " + fcmToken);
 
             } else {
 
@@ -577,6 +595,10 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
                     fetchTrendingFestivals();
 
+                    fetchHomeCategories();
+
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.applyToHome(this);
+
                 } else {
 
                     MyApplication.getInstance().showNoInternetDialog(this);
@@ -594,6 +616,10 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         fetchHeroBanners();
 
         fetchTrendingFestivals();
+
+        fetchHomeCategories();
+
+        com.festival.flyer.postermaker.utils.MailER_FestivalThemeHelper.applyToHome(this);
 
 
 
@@ -1105,6 +1131,222 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
     }
 
+    private void fetchHomeCategories() {
+        String cachedCategories = com.festival.flyer.postermaker.utils.MailER_AppCacheManager.getHomeCategories(this);
+        if (cachedCategories != null && !cachedCategories.trim().isEmpty()) {
+            parseAndDisplayHomeCategories(cachedCategories);
+        }
+
+        String url = "https://cygnux.in/postermaker/api/v1/poster/home_categories";
+        StringRequest request = new StringRequest(Request.Method.POST, url, response -> {
+            if (parseAndDisplayHomeCategories(response)) {
+                com.festival.flyer.postermaker.utils.MailER_AppCacheManager.saveHomeCategories(this, response);
+            }
+        }, error -> Log.e("HOME_CAT_API", "Error: " + error.getMessage())) {
+            @Override
+            protected Map<String, String> getParams() {
+                Map<String, String> params = new HashMap<>();
+                params.put("device", "1");
+                params.put("app_id", "1");
+                String key = preferenceClass != null ? preferenceClass.getDataType("field_0") : "";
+                params.put("key", key != null ? key : "");
+                return params;
+            }
+        };
+
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(request);
+    }
+
+    private boolean parseAndDisplayHomeCategories(String response) {
+        if (response == null || response.trim().isEmpty() || isFinishing() || isDestroyed()) {
+            return false;
+        }
+        try {
+            JSONObject jsonObject = new JSONObject(response);
+            int status = jsonObject.optInt("status", -1);
+            String error = jsonObject.optString("error", "");
+            if (status != 1 && !"1".equals(error)) {
+                return false;
+            }
+            JSONArray dataArray = jsonObject.optJSONArray("data");
+            if (dataArray == null || dataArray.length() == 0) {
+                return false;
+            }
+
+            List<com.festival.flyer.postermaker.model.MailER_HomeCategoryModel> list = new ArrayList<>();
+            for (int i = 0; i < dataArray.length(); i++) {
+                JSONObject obj = dataArray.optJSONObject(i);
+                if (obj == null) continue;
+                int isActive = obj.optInt("is_active", 1);
+                if (isActive != 1) continue;
+                list.add(new com.festival.flyer.postermaker.model.MailER_HomeCategoryModel(
+                        obj.optInt("id", 0),
+                        obj.optString("name", ""),
+                        obj.optString("icon_url", ""),
+                        obj.optString("bg_color", ""),
+                        obj.optString("border_color", ""),
+                        obj.optString("action_type", ""),
+                        obj.optString("cat_id", ""),
+                        obj.optString("cat_name", ""),
+                        obj.optString("action_url", ""),
+                        obj.optInt("sort_order", i + 1),
+                        isActive
+                ));
+            }
+
+            if (list.isEmpty()) {
+                return false;
+            }
+
+            java.util.Collections.sort(list, (a, b) -> Integer.compare(a.getSortOrder(), b.getSortOrder()));
+
+            boolean hasMoreTile = false;
+            for (com.festival.flyer.postermaker.model.MailER_HomeCategoryModel m : list) {
+                String mName = m.getName().trim().toLowerCase(java.util.Locale.US);
+                String mAction = m.getActionType().trim().toLowerCase(java.util.Locale.US);
+                if ("more".equals(mName) || "more".equals(mAction)
+                        || "all_categories".equals(mAction) || "all_templates".equals(mAction)) {
+                    hasMoreTile = true;
+                    break;
+                }
+            }
+            if (!hasMoreTile) {
+                list.add(new com.festival.flyer.postermaker.model.MailER_HomeCategoryModel(
+                        0, "More", "", "#F3F4F6", "#E5E7EB", "all_templates", "", "", "", Integer.MAX_VALUE, 1
+                ));
+            }
+
+            LinearLayout container = findViewById(R.id.ll_categories_container);
+            if (container == null) {
+                return false;
+            }
+
+            container.removeAllViews();
+            android.view.LayoutInflater inflater = android.view.LayoutInflater.from(this);
+            float density = getResources().getDisplayMetrics().density;
+
+            for (com.festival.flyer.postermaker.model.MailER_HomeCategoryModel item : list) {
+                View chipView = inflater.inflate(R.layout.spawner_item_home_category_chip, container, false);
+                FrameLayout iconBox = chipView.findViewById(R.id.fl_home_cat_icon_box);
+                ImageView ivIcon = chipView.findViewById(R.id.iv_home_cat_icon);
+                TextView tvName = chipView.findViewById(R.id.tv_home_cat_name);
+
+                if (tvName != null) {
+                    tvName.setText(item.getName());
+                }
+
+                if (iconBox != null) {
+                    android.graphics.drawable.GradientDrawable bgDrawable = new android.graphics.drawable.GradientDrawable();
+                    bgDrawable.setShape(android.graphics.drawable.GradientDrawable.RECTANGLE);
+                    bgDrawable.setCornerRadius(12f * density);
+                    int fillColor = android.graphics.Color.parseColor("#FFFBEB");
+                    int strokeColor = android.graphics.Color.parseColor("#FDE68A");
+                    try {
+                        if (!item.getBgColor().trim().isEmpty()) {
+                            fillColor = android.graphics.Color.parseColor(item.getBgColor().trim());
+                        }
+                    } catch (Exception ignored) {}
+                    try {
+                        if (!item.getBorderColor().trim().isEmpty()) {
+                            strokeColor = android.graphics.Color.parseColor(item.getBorderColor().trim());
+                        }
+                    } catch (Exception ignored) {}
+                    bgDrawable.setColor(fillColor);
+                    bgDrawable.setStroke(Math.max(1, (int) (1f * density)), strokeColor);
+                    iconBox.setBackground(bgDrawable);
+                }
+
+                if (ivIcon != null) {
+                    int fallbackRes = resolveFallbackCategoryIcon(item);
+                    String iconUrl = item.getIconUrl().trim();
+                    if (!iconUrl.isEmpty()) {
+                        com.bumptech.glide.Glide.with(this)
+                                .load(iconUrl)
+                                .placeholder(fallbackRes)
+                                .error(fallbackRes)
+                                .into(ivIcon);
+                    } else {
+                        ivIcon.setImageResource(fallbackRes);
+                    }
+                    ivIcon.setContentDescription(item.getName());
+                }
+
+                chipView.setOnClickListener(v -> animateChipTap(chipView, () -> handleHomeCategoryClick(item)));
+                container.addView(chipView);
+            }
+            return true;
+        } catch (Exception e) {
+            Log.e("HOME_CAT_API", "Parse error: " + e.getMessage());
+            return false;
+        }
+    }
+
+    private int resolveFallbackCategoryIcon(com.festival.flyer.postermaker.model.MailER_HomeCategoryModel item) {
+        String lowerName = (item.getName() + " " + item.getActionType()).toLowerCase(java.util.Locale.US);
+        if (lowerName.contains("wedding")) return R.drawable.spawner_ic_cat_wedding;
+        if (lowerName.contains("sale") || lowerName.contains("offer")) return R.drawable.spawner_ic_cat_sale;
+        if (lowerName.contains("business")) return R.drawable.spawner_ic_cat_business;
+        if (lowerName.contains("birthday")) return R.drawable.spawner_ic_cat_birthday;
+        if (lowerName.contains("event")) return R.drawable.spawner_ic_cat_events;
+        if (lowerName.contains("more") || lowerName.contains("all_categories") || lowerName.contains("all_templates")) return R.drawable.spawner_ic_cat_more;
+        return R.drawable.spawner_ic_cat_festival;
+    }
+
+    private void handleHomeCategoryClick(com.festival.flyer.postermaker.model.MailER_HomeCategoryModel item) {
+        String actionType = item.getActionType().trim().toLowerCase(java.util.Locale.US);
+        if ("all_categories".equals(actionType) || "all_templates".equals(actionType) || "more".equals(actionType)) {
+            Intent intent = new Intent(MailER_PosterMainActivity.this, MailER_TemplateSelectionActivity.class);
+            intent.putExtra("open_all_categories", true);
+            MyApplication.showInterstitialAd(MailER_PosterMainActivity.this, () -> startActivity(intent));
+            return;
+        }
+        if ("url".equals(actionType) && !item.getActionUrl().trim().isEmpty()) {
+            try {
+                com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.notifyExternalActionStarted();
+                Intent browserIntent = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(item.getActionUrl().trim()));
+                startActivity(browserIntent);
+            } catch (Exception ignored) {}
+            return;
+        }
+        if ("background_category".equals(actionType) || "backgrounds".equals(actionType)) {
+            MyApplication.showInterstitialAd(this, () -> {
+                Intent intent = new Intent(this, MailER_BackgroundSelectionActivity.class);
+                startActivity(intent);
+            });
+            return;
+        }
+        if ("create".equals(actionType)) {
+            MyApplication.showInterstitialAd(this, () -> {
+                Intent intent = new Intent(this, MailER_CreateActivity.class);
+                startActivity(intent);
+            });
+            return;
+        }
+
+        if (!checkPermission()) {
+            try {
+                requestPermission();
+                MailER_MaterialDialogUtils.getInstance().PermissionDialog(MailER_PosterMainActivity.this);
+            } catch (ActivityNotFoundException e) {
+                Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS);
+                startActivity(intent);
+            }
+            return;
+        }
+
+        String targetName = !item.getCatName().trim().isEmpty() ? item.getCatName().trim() : item.getName().trim();
+        String targetCatId = item.getCatId().trim();
+        MailER_AnalyticsManager.getInstance().trackCategorySelected(this, targetCatId, targetName, "home_screen");
+        MyApplication.showInterstitialAd(this, () -> {
+            Intent intent = new Intent(this, MailER_TemplateSelectionActivity.class);
+            intent.putExtra("selected_category", targetName);
+            if (!targetCatId.isEmpty()) {
+                intent.putExtra("cat_id", targetCatId);
+            }
+            startActivity(intent);
+        });
+    }
+
 
 
 
@@ -1388,13 +1630,14 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
     }
 
     private boolean checkPermission() {
+        // Gates Home navigation (Create, Templates, Backgrounds...). Browsing and editing do not need the
+        // camera, and every screen that opens the camera asks for CAMERA itself right before using it, so
+        // CAMERA is no longer required here (it used to block all of Home for users who denied it).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            int camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
-            return camera == 0;
+            return true;
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             int read = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE);
-            int camera = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA);
-            return read == 0 && camera == 0;
+            return read == 0;
         }
         return true;
     }
@@ -1467,6 +1710,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         View cardSearchBar = findViewById(R.id.card_search_bar);
 
         tsSearchHints = findViewById(R.id.ts_search_hints);
+        updateFestivalSearchHints();
 
 
 
@@ -1678,7 +1922,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
         };
 
-        Volley.newRequestQueue(this).add(request);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(request);
 
     }
 
@@ -1975,7 +2219,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
         };
 
-        Volley.newRequestQueue(this).add(request);
+        com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(request);
 
     }
 
@@ -2223,7 +2467,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
                     return params;
                 }
             };
-            com.android.volley.toolbox.Volley.newRequestQueue(this).add(request);
+            com.festival.flyer.postermaker.utils.MailER_VolleyQueue.get(this).add(request);
         } catch (Exception e) {
             android.util.Log.e("FCM_BACKEND", "Error registering FCM token", e);
         }
