@@ -371,6 +371,18 @@ public class MailER_AutofitTextRel extends RelativeLayout implements MailER_Mult
         return this.isBorderVisible;
     }
 
+    /** Leaves the selection frame out while the canvas is drawn to a bitmap; the selection itself stays. */
+    public void setFrameDrawn(boolean drawn) {
+        if (!this.isBorderVisible) return;
+        int v = drawn ? VISIBLE : INVISIBLE;
+        this.border_iv.setVisibility(v);
+        this.scale_iv.setVisibility(v);
+        this.delete_iv.setVisibility(v);
+        this.rotate_iv.setVisibility(v);
+        if (drawn) setBackgroundResource(R.drawable.spawner_sticker_border_gray);
+        else setBackgroundResource(0);
+    }
+
     public void setBorderVisibility(boolean ch) {
         this.isBorderVisible = ch;
         if (!ch) {

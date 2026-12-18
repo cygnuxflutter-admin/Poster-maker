@@ -36,6 +36,7 @@
 
                 <ImageView
                     android:id="@+id/ic_back"
+                    android:visibility="gone"
                     android:layout_width="@dimen/_38sdp"
                     android:layout_height="@dimen/_38sdp"
                     android:padding="@dimen/_8sdp"
@@ -46,7 +47,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:orientation="vertical"
-                    android:layout_marginStart="@dimen/_2sdp">
+                    android:layout_marginStart="@dimen/_12sdp">
                     <TextView
                         android:id="@+id/tv_title"
                         android:layout_width="wrap_content"

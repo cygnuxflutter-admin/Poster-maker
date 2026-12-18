@@ -334,7 +334,7 @@ public class MailER_TemplatePreviewActivity extends AppCompatActivity {
 
                 com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_TemplatePreviewActivity.this, "template_preview", "home_screen");
 
-                MyApplication.showInterstitialAd(MailER_TemplatePreviewActivity.this, () -> finish());
+                MyApplication.showBackPressInterstitialAd(MailER_TemplatePreviewActivity.this, () -> finish());
 
             }
 

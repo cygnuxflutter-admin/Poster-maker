@@ -270,7 +270,8 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
             cardNativeAd.setVisibility(View.VISIBLE);
 
             // Apply dynamic height from Remote Config JSON or defaults
-            if (customHeightDp > 0) {
+            // A banner is ~50-60dp high: a fixed native height would leave a large empty box under it.
+            if (customHeightDp > 0 && !"banner".equalsIgnoreCase(adType)) {
                 int hPx = dpToPx(customHeightDp);
                 if (nativeAdContainer != null) {
                     ViewGroup.LayoutParams aLp = nativeAdContainer.getLayoutParams();
@@ -313,7 +314,7 @@ public class MailER_AppLoadingActivity extends AppCompatActivity {
 
             // Load ad format: Large Video / Media Native Ad by default
             if ("banner".equalsIgnoreCase(adType)) {
-                MailER_LoadAds.loadAdmobBannerAd(this, nativeAdContainer, nativeShimmerContainer, customAdId.isEmpty() ? null : customAdId);
+                MailER_LoadAds.loadAdmobBannerAd(this, nativeAdContainer, nativeShimmerContainer, customAdId.isEmpty() ? null : customAdId, adListener);
             } else if ("medium".equalsIgnoreCase(adType) || "native_medium".equalsIgnoreCase(adType)) {
                 MailER_NativeAdUtil.loadMediumNativeAd(nativeAdContainer, this, nativeShimmerContainer, customAdId, adListener);
             } else {

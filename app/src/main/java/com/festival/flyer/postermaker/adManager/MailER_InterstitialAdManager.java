@@ -226,7 +226,24 @@ public class MailER_InterstitialAdManager {
         return pref.getLong("last_interstitial_show_time", 0L);
     }
 
+    /** True during the interstitial cooldown, and during full_screen_min_gap_seconds after an App Open ad. */
+    /** A preload may start this long before the cooldown ends, so the ad is ready when the user's tap is due. */
+    private static final int PRELOAD_AHEAD_SECONDS = 60;
+
+    private static boolean isTooEarlyToPreload(Context context) {
+        return isCooldownActive(context) && getRemainingCooldownSeconds(context) > PRELOAD_AHEAD_SECONDS;
+    }
+
+    private static void dismissQuietly(android.app.Dialog dialog) {
+        try {
+            if (dialog != null && dialog.isShowing()) dialog.dismiss();
+        } catch (Exception ignored) {
+            // the activity that owned the dialog is gone
+        }
+    }
+
     public static boolean isCooldownActive(Context context) {
+        if (MailER_AdPacing.interstitialGapRemainingMs(context) > 0) return true;
         int cooldownSec = getCooldownSeconds(context);
         if (cooldownSec <= 0) return false;
         long lastShowTime = getLastInterstitialShowTime(context);
@@ -236,13 +253,10 @@ public class MailER_InterstitialAdManager {
     }
 
     public static int getRemainingCooldownSeconds(Context context) {
-        int cooldownSec = getCooldownSeconds(context);
-        if (cooldownSec <= 0) return 0;
-        long lastShowTime = getLastInterstitialShowTime(context);
-        if (lastShowTime <= 0) return 0;
-        long elapsed = System.currentTimeMillis() - lastShowTime;
-        if (elapsed >= cooldownSec * 1000L) return 0;
-        return (int) ((cooldownSec * 1000L - elapsed) / 1000L);
+        long gapMs = MailER_AdPacing.interstitialGapRemainingMs(context);
+        long cooldownMs = MailER_AdPacing.remainingMs(System.currentTimeMillis(),
+                getLastInterstitialShowTime(context), getCooldownSeconds(context));
+        return (int) (Math.max(gapMs, cooldownMs) / 1000L);
     }
 
     public static int getDailyCount(Context context) {
@@ -349,6 +363,10 @@ public class MailER_InterstitialAdManager {
         if (!MailER_ConsentGate.canRequestAds(context)) {
             return; // no ad requests before UMP consent is available
         }
+        if (isClickBlocked()) {
+            Log.d(TAG, "🛡️ Interstitial request skipped: ad click protection is active.");
+            return;
+        }
 
         boolean isEnabled = isInterstitialEnabled(context);
         boolean isOnboardingDone = preferenceClass.getRateSubmited("isOnboardingDone");
@@ -363,6 +381,11 @@ public class MailER_InterstitialAdManager {
         // SMART REQUEST PROTECTION: If caps are reached or cooldown is active, DO NOT request ad from AdMob!
         // This ensures zero wasted requests and protects Show Rate (85%+)!
         if (isOnboardingDone) {
+            long waitMs = nextLoadAllowedAt - SystemClock.elapsedRealtime();
+            if (waitMs > 0) {
+                Log.d(TAG, "⏳ Interstitial load throttled: " + consecutiveLoadFailures + " failed load(s), next try in " + (waitMs / 1000) + "s.");
+                return;
+            }
             if (isDailyCapReached(context)) {
                 Log.d(TAG, "🛑 Interstitial Daily Cap reached (" + getDailyCount(context) + "/" + getDailyCap(context) + "). Aborting loadAd() to protect Show Rate!");
                 return;
@@ -371,7 +394,7 @@ public class MailER_InterstitialAdManager {
                 Log.d(TAG, "🛑 Interstitial Hourly Cap reached (" + getHourlyCount(context) + "/" + getHourlyCap(context) + "). Aborting loadAd() to protect Show Rate!");
                 return;
             }
-            if (isCooldownActive(context)) {
+            if (isTooEarlyToPreload(context)) {
                 Log.d(TAG, "🛑 Interstitial Cooldown active (" + getRemainingCooldownSeconds(context) + "s remaining). Aborting loadAd() to protect Show Rate!");
                 return;
             }
@@ -399,6 +422,8 @@ public class MailER_InterstitialAdManager {
                 mInterstitialAd = ad;
                 mInterstitialLoadTime = System.currentTimeMillis();
                 isLoading = false;
+                consecutiveLoadFailures = 0;
+                nextLoadAllowedAt = 0L;
 
                 MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, finalAdUnitId, "interstitial_global", "interstitial_preload", durationMs, false);
                 ad.setOnPaidEventListener(adValue -> {
@@ -408,9 +433,7 @@ public class MailER_InterstitialAdManager {
                 com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logAdEvent(context, "ad_load_success", "interstitial", admobInterstitialAdId, null, null);
                 
                 if (pendingActivity != null && pendingInterface != null) {
-                    if (progressDialog != null && progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
+                    dismissQuietly(progressDialog);
                     Activity act = pendingActivity;
                     OnAdLoadInterface inf = pendingInterface;
                     pendingActivity = null;
@@ -425,13 +448,14 @@ public class MailER_InterstitialAdManager {
                 Log.d(TAG, "AdMob Interstitial Ad Failed to Preload: " + loadAdError.getMessage());
                 mInterstitialAd = null;
                 isLoading = false;
+                consecutiveLoadFailures++;
+                nextLoadAllowedAt = SystemClock.elapsedRealtime()
+                        + MailER_AdPacing.backoffMs(BACKOFF_BASE_MS, consecutiveLoadFailures);
                 MailER_AnalyticsManager.getInstance().trackAdLoadFailed(context, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, finalAdUnitId, "interstitial_global", "interstitial_preload", loadAdError, durationMs);
                 com.festival.flyer.postermaker.utils.MailER_AnalyticsUtils.logAdEvent(context, "ad_load_failed", "interstitial", admobInterstitialAdId, null, loadAdError.getMessage());
                 
                 if (pendingActivity != null && pendingInterface != null) {
-                    if (progressDialog != null && progressDialog.isShowing()) {
-                        progressDialog.dismiss();
-                    }
+                    dismissQuietly(progressDialog);
                     OnAdLoadInterface inf = pendingInterface;
                     pendingActivity = null;
                     pendingInterface = null;
@@ -493,6 +517,8 @@ public class MailER_InterstitialAdManager {
 
                 @Override
                 public void onAdShowedFullScreenContent() {
+                    lastAttemptShown = true;
+                    MailER_AdPacing.markInterstitial();
                     isShowingFullScreenAd = true;
                     MailER_AppOpenManager.setIsShowingAd(true);
                     MailER_AppOpenManager.lastInterstitialShowTime = System.currentTimeMillis();
@@ -509,6 +535,7 @@ public class MailER_InterstitialAdManager {
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_INTERSTITIAL);
                     MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, currentAdId, "interstitial_global", screenName);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
@@ -516,6 +543,7 @@ public class MailER_InterstitialAdManager {
                 @Override
                 public void onAdDismissedFullScreenContent() {
                     Log.d(TAG, "AdMob Interstitial Dismissed by user.");
+                    MailER_AdPacing.markInterstitial();
                     isShowingFullScreenAd = false;
                     MailER_AppOpenManager.setIsShowingAd(false);
                     MailER_AnalyticsManager.getInstance().trackAdDismissed(activity, MailER_AnalyticsManager.FORMAT_INTERSTITIAL, currentAdId, "interstitial_global", screenName);
@@ -581,6 +609,43 @@ public class MailER_InterstitialAdManager {
 
     private int pendingWaitToken = 0;
 
+    // A completed count whose ad could not be shown (not loaded in time / no fill) is kept for the next tap.
+    private boolean hasMissedAd = false;
+    private boolean lastAttemptShown = false;
+
+    // Failed loads: wait 30s, 60s, 120s ... up to 10 min before the next request. A successful load resets it.
+    private static final long BACKOFF_BASE_MS = 30_000L;
+    private int consecutiveLoadFailures = 0;
+    private long nextLoadAllowedAt = 0L;
+
+    private boolean isClickBlocked() {
+        return MailER_AdClickProtectionManager.isFormatBlocked(context, MailER_AnalyticsManager.FORMAT_INTERSTITIAL);
+    }
+
+    /**
+     * A missed ad is retried quietly: while it is still loading (or just failed) the user continues without the
+     * loading dialog, and the ad is shown on the first counted tap after it is ready.
+     */
+    private boolean waitQuietlyForMissedAd() {
+        if (!hasMissedAd || mInterstitialAd != null) return false;
+        loadAd(); // does nothing while loading or backing off after a failure
+        return true;
+    }
+
+    /** Shows the ad for a completed count; the count starts again from 0 only when the ad really appeared. */
+    private void showForCompletedCount(Activity activity, String countKey, int targetInterval, OnAdLoadInterface callback) {
+        preferenceClass.setInt(countKey, 0);
+        lastAttemptShown = false;
+        loadAndShowAdmob(activity, new SingleUseAdCallback(() -> {
+            hasMissedAd = !lastAttemptShown;
+            if (hasMissedAd) {
+                Log.d(TAG, "Interstitial was not ready; count kept at " + (targetInterval - 1) + "/" + targetInterval + " for the next tap.");
+                preferenceClass.setInt(countKey, Math.max(0, targetInterval - 1));
+            }
+            callback.onAdClose();
+        }));
+    }
+
     /** True only when the app is in the foreground and this activity is at least started (not paused in the background). */
     private static boolean canShowOnScreenNow(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return false;
@@ -621,6 +686,15 @@ public class MailER_InterstitialAdManager {
         }
     }
 
+    /** Back press: no ad and no click counting unless "back_press_interstitial" is true for this user's segment. */
+    public void showBackPressAdIfAvailable(Activity activity, OnAdLoadInterface onAdLoadInterface) {
+        if (MailER_AdPacing.backPressInterstitial(MailER_AdPacing.activeConfig(context))) {
+            showAdIfAvailable(activity, onAdLoadInterface);
+        } else if (onAdLoadInterface != null) {
+            onAdLoadInterface.onAdClose();
+        }
+    }
+
     public void showAdIfAvailable(Activity activity, OnAdLoadInterface onAdLoadInterface) {
         long now = SystemClock.elapsedRealtime();
         if (now - lastAdCallTime < DEBOUNCE_DELAY_MS || isAdCurrentlyActive()) {
@@ -641,6 +715,12 @@ public class MailER_InterstitialAdManager {
         }
 
         final OnAdLoadInterface safeCallback = new SingleUseAdCallback(onAdLoadInterface);
+
+        if (isClickBlocked()) {
+            Log.d(TAG, "🛡️ Interstitial suppressed: ad click protection is active.");
+            safeCallback.onAdClose();
+            return;
+        }
 
         if (!isADTimer) {
             safeCallback.onAdClose();
@@ -698,8 +778,8 @@ public class MailER_InterstitialAdManager {
         dropExpiredInterstitial();
         // ">=" so the early preload still happens when the trigger click fell inside a cooldown (the count is then
         // held at target-1). loadAd() itself refuses during cooldown/caps or when an ad is loaded or loading.
-        if (currentCount >= preloadTrigger && mInterstitialAd == null && !isLoading) {
-            if (!isCooldownActive(activity)) {
+        if (!hasMissedAd && currentCount >= preloadTrigger && mInterstitialAd == null && !isLoading) {
+            if (!isTooEarlyToPreload(activity)) {
                 Log.d(TAG, "⚡ Smart JIT Preload triggered at click " + currentCount + " (target=" + targetInterval + "). Preloading ad silently...");
                 loadAd();
             } else {
@@ -724,9 +804,13 @@ public class MailER_InterstitialAdManager {
         }
 
         // Target reached AND Cooldown is clear! Reset global counter to 0 and show the ad
-        preferenceClass.setInt("getClickCount", 0);
+        if (waitQuietlyForMissedAd()) {
+            preferenceClass.setInt("getClickCount", targetInterval - 1);
+            safeCallback.onAdClose();
+            return;
+        }
         Log.d(TAG, "⚡ Global Interstitial Target Reached (" + targetInterval + ") & Cooldown Clear! Showing Ad...");
-        loadAndShowAdmob(activity, safeCallback);
+        showForCompletedCount(activity, "getClickCount", targetInterval, safeCallback);
     }
 
     public void showInterstitialAd(Activity activity, OnAdLoadInterface onAdLoadInterface) {
@@ -749,6 +833,12 @@ public class MailER_InterstitialAdManager {
         }
 
         final OnAdLoadInterface safeCallback = new SingleUseAdCallback(onAdLoadInterface);
+
+        if (isClickBlocked()) {
+            Log.d(TAG, "🛡️ Interstitial suppressed: ad click protection is active.");
+            safeCallback.onAdClose();
+            return;
+        }
 
         boolean isOnboarding = (activity.getClass().getSimpleName().contains("Onboarding")
                 || activity.getClass().getSimpleName().contains("SplashScreen"));
@@ -826,6 +916,12 @@ public class MailER_InterstitialAdManager {
 
         final OnAdLoadInterface safeCallback = new SingleUseAdCallback(onAdLoadInterface);
 
+        if (isClickBlocked()) {
+            Log.d(TAG, "🛡️ Interstitial suppressed: ad click protection is active.");
+            safeCallback.onAdClose();
+            return;
+        }
+
         if (!isADTimer) {
             safeCallback.onAdClose();
             return;
@@ -871,8 +967,8 @@ public class MailER_InterstitialAdManager {
 
         int searchPreloadTrigger = Math.max(1, targetInterval - 1);
         dropExpiredInterstitial();
-        if (getSearchClickCount >= searchPreloadTrigger && mInterstitialAd == null && !isLoading) {
-            if (!isCooldownActive(activity)) {
+        if (!hasMissedAd && getSearchClickCount >= searchPreloadTrigger && mInterstitialAd == null && !isLoading) {
+            if (!isTooEarlyToPreload(activity)) {
                 Log.d(TAG, "⚡ Search Smart JIT Preload triggered at click " + getSearchClickCount + " / " + targetInterval);
                 loadAd();
             } else {
@@ -895,9 +991,13 @@ public class MailER_InterstitialAdManager {
             return;
         }
 
-        preferenceClass.setInt("getSearchClickCount", 0);
+        if (waitQuietlyForMissedAd()) {
+            preferenceClass.setInt("getSearchClickCount", targetInterval - 1);
+            safeCallback.onAdClose();
+            return;
+        }
         Log.d(TAG, "⚡ Search Interstitial Target Reached (" + targetInterval + ")! Showing Ad...");
-        loadAndShowAdmob(activity, safeCallback);
+        showForCompletedCount(activity, "getSearchClickCount", targetInterval, safeCallback);
     }
 
     public static class SingleUseAdCallback implements OnAdLoadInterface {

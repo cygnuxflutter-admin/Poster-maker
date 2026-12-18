@@ -535,8 +535,13 @@ public class MailER_BitmapUtils {
                     Uri uri = activity.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
                     if (uri != null) {
                         try (OutputStream out = activity.getContentResolver().openOutputStream(uri)) {
-                            newBitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-                            if (out != null) out.flush();
+                            if (out == null || !newBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                                throw new IOException("image not written");
+                            }
+                            out.flush();
+                        } catch (Exception writeError) {
+                            activity.getContentResolver().delete(uri, null, null); // no broken image in the gallery
+                            throw writeError;
                         }
                         values.clear();
                         values.put(MediaStore.Images.Media.IS_PENDING, 0);
@@ -560,7 +565,7 @@ public class MailER_BitmapUtils {
                     }
                     File publicFile = new File(publicDir, photoFile);
                     try (FileOutputStream fos = new FileOutputStream(publicFile)) {
-                        newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                        if (!newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)) throw new IOException("image not written");
                         fos.flush();
                     }
                     savedFilePath = publicFile.getAbsolutePath();
@@ -572,7 +577,7 @@ public class MailER_BitmapUtils {
                     if (!pictureFileDir.exists()) pictureFileDir.mkdirs();
                     File pictureFile = new File(pictureFileDir, photoFile);
                     try (FileOutputStream fos = new FileOutputStream(pictureFile)) {
-                        newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos);
+                        if (!newBitmap.compress(Bitmap.CompressFormat.PNG, 100, fos)) throw new IOException("image not written");
                         fos.flush();
                     }
                     savedFilePath = pictureFile.getAbsolutePath();
@@ -581,7 +586,7 @@ public class MailER_BitmapUtils {
             }
 
             newBitmap.recycle();
-        } catch (Exception e) {
+        } catch (Exception | OutOfMemoryError e) {
             Log.e("SaveBitmap", "Error saving bitmap: " + e.getMessage());
             savedFilePath = null;
         }

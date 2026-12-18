@@ -134,6 +134,12 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
 
     public long insertTemplateRow(MailER_TemplateInfo tInfo) {
         SQLiteDatabase db = getWritableDatabase();
+        long insert = db.insert(TEMPLATES, null, templateValues(tInfo));
+        db.close();
+        return insert;
+    }
+
+    private static ContentValues templateValues(MailER_TemplateInfo tInfo) {
         ContentValues values = new ContentValues();
         values.put(THUMB_URI, tInfo.getTHUMB_URI());
         values.put(FRAME_NAME, tInfo.getFRAME_NAME());
@@ -147,13 +153,64 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         values.put(OVERLAY_OPACITY, tInfo.getOVERLAY_OPACITY());
         values.put(OVERLAY_BLUR, tInfo.getOVERLAY_BLUR());
         values.put(OVERLAY_POS, tInfo.getOVERLAY_POS());
-        long insert = db.insert(TEMPLATES, null, values);
+        return values;
+    }
+
+    /**
+     * Stores a whole design (row + texts + stickers) and removes the version it replaces, in ONE transaction:
+     * either everything is stored or nothing changes, so a failed save can never lose the previous version.
+     *
+     * @param children MailER_TextInfo / MailER_StickerInfo entries with their ORDER already set
+     * @param replaceId TEMPLATE_ID of the version being replaced, or 0
+     * @return the new TEMPLATE_ID (throws when anything could not be stored)
+     */
+    public long replaceDesign(MailER_TemplateInfo tInfo, java.util.List<Object> children, int replaceId) {
+        SQLiteDatabase db = getWritableDatabase();
+        try {
+            db.beginTransaction();
+            try {
+                long id = db.insertOrThrow(TEMPLATES, null, templateValues(tInfo));
+                for (Object child : children) {
+                    if (child instanceof MailER_TextInfo) {
+                        ((MailER_TextInfo) child).setTEMPLATE_ID((int) id);
+                        db.insertOrThrow(TEXT_INFO, null, textValues((MailER_TextInfo) child));
+                    } else if (child instanceof MailER_StickerInfo) {
+                        ((MailER_StickerInfo) child).setTEMPLATE_ID((int) id);
+                        db.insertOrThrow(COMPONENT_INFO, null, componentValues((MailER_StickerInfo) child));
+                    }
+                }
+                if (replaceId > 0 && replaceId != id) {
+                    String[] old = {String.valueOf(replaceId)};
+                    db.delete(TEMPLATES, TEMPLATE_ID + "=?", old);
+                    db.delete(COMPONENT_INFO, TEMPLATE_ID + "=?", old);
+                    db.delete(TEXT_INFO, TEMPLATE_ID + "=?", old);
+                }
+                db.setTransactionSuccessful();
+                return id;
+            } finally {
+                db.endTransaction();
+            }
+        } finally {
+            db.close();
+        }
+    }
+
+    /** Replaces only the extra design data (SEEK_VALUE, see MailER_DesignStore). */
+    public void updateSeekValue(int templateID, String value) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put(SEEK_VALUE, value);
+        db.update(TEMPLATES, values, TEMPLATE_ID + "=?", new String[]{String.valueOf(templateID)});
         db.close();
-        return insert;
     }
 
     public void insertComponentInfoRow(MailER_StickerInfo cInfo) {
         SQLiteDatabase db = getWritableDatabase();
+        db.insert(COMPONENT_INFO, null, componentValues(cInfo));
+        db.close();
+    }
+
+    private static ContentValues componentValues(MailER_StickerInfo cInfo) {
         ContentValues values = new ContentValues();
         values.put(TEMPLATE_ID, cInfo.getTEMPLATE_ID());
         values.put(POS_X, cInfo.getPOS_X());
@@ -178,12 +235,16 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         values.put(FIELD_TWO, cInfo.getFIELD_TWO());
         values.put(FIELD_THREE, cInfo.getFIELD_THREE());
         values.put(FIELD_FOUR, cInfo.getFIELD_FOUR());
-        db.insert(COMPONENT_INFO, null, values);
-        db.close();
+        return values;
     }
 
     public void insertTextRow(MailER_TextInfo tInfo) {
         SQLiteDatabase db = getWritableDatabase();
+        db.insert(TEXT_INFO, null, textValues(tInfo));
+        db.close();
+    }
+
+    private static ContentValues textValues(MailER_TextInfo tInfo) {
         ContentValues values = new ContentValues();
         values.put(TEMPLATE_ID, tInfo.getTEMPLATE_ID());
         values.put(TEXT, tInfo.getTEXT());
@@ -210,8 +271,7 @@ public class MailER_DatabaseHandler extends SQLiteOpenHelper {
         values.put(FIELD_TWO, tInfo.getFIELD_TWO());
         values.put(FIELD_THREE, tInfo.getFIELD_THREE());
         values.put(FIELD_FOUR, tInfo.getFIELD_FOUR());
-        db.insert(TEXT_INFO, null, values);
-        db.close();
+        return values;
     }
 
     public ArrayList<MailER_TemplateInfo> getTemplateListDes(String type) {

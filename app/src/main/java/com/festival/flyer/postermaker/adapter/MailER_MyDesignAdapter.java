@@ -12,16 +12,12 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.festival.flyer.postermaker.R;
-import com.festival.flyer.postermaker.components.MailER_StickerInfo;
 import com.festival.flyer.postermaker.components.MailER_TemplateInfo;
-import com.festival.flyer.postermaker.utils.MailER_DatabaseHandler;
-import com.festival.flyer.postermaker.utils.MailER_FileUtils;
+import com.festival.flyer.postermaker.utils.MailER_DesignStore;
 import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 
 import java.io.File;
 import java.util.ArrayList;
-
-import static com.festival.flyer.postermaker.utils.MailER_FileUtils.deleteRecursive;
 
 public class MailER_MyDesignAdapter extends RecyclerView.Adapter<MailER_MyDesignAdapter.MyViewHolder> {
 
@@ -29,7 +25,6 @@ public class MailER_MyDesignAdapter extends RecyclerView.Adapter<MailER_MyDesign
     private final ArrayList<MailER_TemplateInfo> templateInfoArrayList;
     private final int cellWidth, cellHeight;
     private final MyDesignClickListener designClickListener;
-    private final ArrayList<File> fileArrayList = new ArrayList<>();
 
     public MailER_MyDesignAdapter(Activity activity, ArrayList<MailER_TemplateInfo> templateInfoArrayList, int cellWidth, int cellHeight, MyDesignClickListener designClickListener) {
         this.activity = activity;
@@ -53,44 +48,35 @@ public class MailER_MyDesignAdapter extends RecyclerView.Adapter<MailER_MyDesign
         holder.imageView.getLayoutParams().height = cellHeight;
         holder.imageView.invalidate();
 
+        String preview = templateInfoArrayList.get(position).getTHUMB_URI();
+        if (preview == null || !new java.io.File(preview).exists()) preview = templateInfoArrayList.get(position).getFRAME_NAME();
         Glide.with(this.activity)
-                .load(templateInfoArrayList.get(position).getTHUMB_URI())
+                .load(preview)
                 .thumbnail(0.1f).dontAnimate()
                 .placeholder(R.drawable.spawner_no_image)
                 .error(R.drawable.spawner_no_image)
                 .into(holder.imageView);
 
-        holder.imageView.setOnClickListener(view -> {
-            MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(activity);
-            ArrayList<MailER_TemplateInfo> templateList = dh.getTemplateListDes("USER");
-            ArrayList<MailER_StickerInfo> stickerInfoList = dh.getComponentInfoList(templateList.get(position).getTEMPLATE_ID(), "STICKER");
-            fileArrayList.clear();
-            fileArrayList.add(new File(templateInfoArrayList.get(position).getTHUMB_URI()));
-            fileArrayList.add(new File(templateInfoArrayList.get(position).getFRAME_NAME()));
-            for (int i = 0; i < stickerInfoList.size(); i++) {
-                fileArrayList.add(new File(stickerInfoList.get(i).getSTKR_PATH()));
-            }
+        final MailER_TemplateInfo row = templateInfoArrayList.get(position);
+        holder.txt_draft.setVisibility(MailER_DesignStore.TYPE_DRAFT.equals(row.getTYPE()) ? View.VISIBLE : View.GONE);
+        holder.btn_share.setVisibility(View.GONE);
+        holder.btn_edit.setVisibility(View.VISIBLE);
+        holder.btn_del.setVisibility(View.VISIBLE);
 
-            if (!MailER_FileUtils.checkFileExistOrNot(fileArrayList)) {
-                Toast.makeText(activity, "Something went wrong!!!", Toast.LENGTH_SHORT).show();
+        View.OnClickListener open = view -> {
+            // Without its background a design cannot be shown; a missing thumbnail or sticker does not block it
+            if (row.getFRAME_NAME() == null || !new File(row.getFRAME_NAME()).exists()) {
+                Toast.makeText(activity, R.string.design_not_opened, Toast.LENGTH_SHORT).show();
                 return;
             }
+            designClickListener.onPostClick(row.getTEMPLATE_ID(), position);
+        };
+        holder.imageView.setOnClickListener(open);
+        holder.btn_edit.setOnClickListener(open);
 
-            designClickListener.onPostClick(templateInfoArrayList.get(position).getTEMPLATE_ID(), position);
-
-        });
         holder.btn_del.setOnClickListener(view -> MailER_MaterialDialogUtils.getInstance().DeleteDialog(activity, dialog -> {
-            File folder = MailER_FileUtils.getSaveFileLocation(activity, "MyDesigns/" + templateInfoArrayList.get(position).getTEMP_PATH());
-            File folder2 = MailER_FileUtils.getSaveFileLocation(activity, "category1/" + templateInfoArrayList.get(position).getTEMP_PATH());
-            if (folder.exists()) {
-                deleteRecursive(folder);
-            }
-            if (folder2.exists()) {
-                deleteRecursive(folder2);
-            }
-            MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(activity);
-            dh.deleteTemplateInfo(templateInfoArrayList.get(position).getTEMPLATE_ID());
-            templateInfoArrayList.remove(position);
+            MailER_DesignStore.delete(activity, row);
+            templateInfoArrayList.remove(row);
             notifyDataSetChanged();
             if (templateInfoArrayList.size() == 0) {
                 designClickListener.onEmptyAdapter();
@@ -115,12 +101,16 @@ public class MailER_MyDesignAdapter extends RecyclerView.Adapter<MailER_MyDesign
     public static class MyViewHolder extends RecyclerView.ViewHolder {
 
         private final ImageView imageView;
-        private final ImageView btn_del;
+        private final ImageView btn_del, btn_share, btn_edit;
+        private final View txt_draft;
 
         public MyViewHolder(View v) {
             super(v);
             imageView = itemView.findViewById(R.id.kenBurnsView);
             btn_del = itemView.findViewById(R.id.btn_del);
+            btn_share = itemView.findViewById(R.id.btn_share);
+            btn_edit = itemView.findViewById(R.id.btn_edit);
+            txt_draft = itemView.findViewById(R.id.txt_draft);
         }
     }
 }

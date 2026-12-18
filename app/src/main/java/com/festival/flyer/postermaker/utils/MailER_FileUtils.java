@@ -129,8 +129,9 @@ public class MailER_FileUtils {
 
     public static void deleteRecursive(File fileOrDirectory) {
         if (fileOrDirectory.isDirectory()) {
-            for (File child : Objects.requireNonNull(fileOrDirectory.listFiles())) {
-                deleteRecursive(child);
+            File[] children = fileOrDirectory.listFiles(); // null on an I/O error or removed storage
+            if (children != null) {
+                for (File child : children) deleteRecursive(child);
             }
         }
         fileOrDirectory.delete();

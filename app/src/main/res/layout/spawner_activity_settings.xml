@@ -29,6 +29,7 @@
 
                 <ImageView
                     android:id="@+id/btn_back"
+                    android:visibility="gone"
                     android:layout_width="@dimen/_48sdp"
                     android:layout_height="@dimen/_48sdp"
                     android:layout_alignParentStart="true"

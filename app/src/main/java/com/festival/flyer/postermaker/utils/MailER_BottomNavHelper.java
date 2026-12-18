@@ -53,6 +53,7 @@ public class MailER_BottomNavHelper {
 
         tabHome.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_home", currentScreen);
+            if (activeTabId == R.id.tab_home) return; // already here: no ad, no click count
             MyApplication.showInterstitialAd(activity, () -> {
                 if (activeTabId != R.id.tab_home) {
                     Intent intent = new Intent(activity, MailER_PosterMainActivity.class);
@@ -65,10 +66,13 @@ public class MailER_BottomNavHelper {
 
         tabExplore.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_explore", currentScreen);
+            if (activeTabId == R.id.tab_explore) return; // already here: no ad, no click count
             MyApplication.showInterstitialAd(activity, () -> {
                 if (activeTabId != R.id.tab_explore) {
                     com.festival.flyer.postermaker.controller.MailER_TemplateSelectionController.currentSelectedCategoryIndex = 0;
                     Intent intent = new Intent(activity, MailER_TemplateSelectionActivity.class);
+                    // Bring an open copy of this tab to the front instead of stacking a new one (and its ads) each time
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                     activity.startActivity(intent);
                 }
             });
@@ -76,9 +80,12 @@ public class MailER_BottomNavHelper {
 
         tabCreate.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_create", currentScreen);
+            if (activeTabId == R.id.tab_create) return; // already here: no ad, no click count
             MyApplication.showInterstitialAd(activity, () -> {
                 if (activeTabId != R.id.tab_create) {
                     Intent intent = new Intent(activity, MailER_CreateActivity.class);
+                    // Bring an open copy of this tab to the front instead of stacking a new one (and its ads) each time
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                     activity.startActivity(intent);
                 }
             });
@@ -86,9 +93,12 @@ public class MailER_BottomNavHelper {
 
         tabCreations.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_backgrounds", currentScreen);
+            if (activeTabId == R.id.tab_creations) return; // already here: no ad, no click count
             MyApplication.showInterstitialAd(activity, () -> {
                 if (activeTabId != R.id.tab_creations) {
                     Intent intent = new Intent(activity, com.festival.flyer.postermaker.activities.MailER_BackgroundSelectionActivity.class);
+                    // Bring an open copy of this tab to the front instead of stacking a new one (and its ads) each time
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                     activity.startActivity(intent);
                 }
             });
@@ -96,9 +106,12 @@ public class MailER_BottomNavHelper {
 
         tabSettings.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackBottomNavClick(activity, "tab_settings", currentScreen);
+            if (activeTabId == R.id.tab_settings) return; // already here: no ad, no click count
             MyApplication.showInterstitialAd(activity, () -> {
                 if (activeTabId != R.id.tab_settings) {
                     Intent intent = new Intent(activity, MailER_SettingsActivity.class);
+                    // Bring an open copy of this tab to the front instead of stacking a new one (and its ads) each time
+                    intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                     activity.startActivity(intent);
                 }
             });

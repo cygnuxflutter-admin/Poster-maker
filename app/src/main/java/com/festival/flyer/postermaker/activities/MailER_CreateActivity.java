@@ -55,7 +55,7 @@ public class MailER_CreateActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_CreateActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_CreateActivity.this, () -> finish());
             }
         });
 

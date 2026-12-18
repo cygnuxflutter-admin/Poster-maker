@@ -1,6 +1,5 @@
 package com.festival.flyer.postermaker.activities;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.util.DisplayMetrics;
 import android.view.View;
@@ -44,7 +43,7 @@ public class MailER_MyDesignActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_MyDesignActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_MyDesignActivity.this, () -> finish());
             }
         });
 
@@ -128,12 +127,7 @@ public class MailER_MyDesignActivity extends AppCompatActivity {
 
 
     private void startIntent() {
-        Intent intent = new Intent(this, MailER_PosterEditActivity.class);
-        intent.putExtra("loadUserFrame", false);
-        intent.putExtra("Temp_Type", "USER");
-        intent.putExtra("template_id", template_id);
-        intent.putExtra("position", position);
-        startActivity(intent);
+        MailER_PosterEditActivity.openDesign(this, template_id);
     }
 
 

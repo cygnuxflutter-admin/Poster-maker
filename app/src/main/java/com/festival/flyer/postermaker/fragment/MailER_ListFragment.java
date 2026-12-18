@@ -52,6 +52,9 @@ public class MailER_ListFragment extends Fragment {
 
                     MailER_PosterEditActivity.txt_stkr_rel.requestLayout();
                     MailER_PosterEditActivity.txt_stkr_rel.postInvalidate();
+                    if (getActivity() instanceof MailER_PosterEditActivity) {
+                        ((MailER_PosterEditActivity) getActivity()).markDesignChanged();
+                    }
 
                 }
             }

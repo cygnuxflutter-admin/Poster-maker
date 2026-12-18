@@ -24,6 +24,7 @@ import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
 
 import android.widget.Toast;
+import com.festival.flyer.postermaker.MyApplication;
 
 public class MailER_RewardVideoManager {
     private static MailER_PreferenceClass preferenceClass;
@@ -125,9 +126,110 @@ public class MailER_RewardVideoManager {
         return ad;
     }
 
+    private static String resolveAdUnit(MailER_PreferenceClass pref, String customAdId) {
+        String id = customAdId != null ? customAdId.trim() : "";
+        for (String key : new String[]{"premium_reward_ad_id", "RewardVideoUnitID", "editor_reward_ad_id", "google_Rw_ID"}) {
+            if (id != null && !id.isEmpty()) break;
+            id = pref.getAdsId(key);
+        }
+        return MailER_PreferenceClass.getSafeAdUnitId(id, "reward");
+    }
+
+    // Request started when a reward popup opens. If the user taps "Watch Ad" before it finishes, the tap waits for
+    // this same request instead of sending a second one.
+    private static String sPreloadUnit = "";
+    private static RewardedAdLoadCallback sPreloadWaiter = null;
+
+    /** Starts loading while the user reads a reward popup, so the ad is ready on tap. Unused ads are kept ~1 hour. */
+    public static void preload(final Activity context, String customAdId) {
+        if (context == null || isLoading || !sPreloadUnit.isEmpty() || !MailER_ConsentGate.canRequestAds(context)
+                || MailER_AdClickProtectionManager.isFormatBlocked(context, MailER_AnalyticsManager.FORMAT_REWARDED)) return;
+        final String unit = resolveAdUnit(new MailER_PreferenceClass(context), customAdId);
+        if (unit == null || unit.isEmpty()) return;
+        if (sLateRewardAd != null && sLateRewardAdUnit.equals(unit)
+                && System.currentTimeMillis() - sLateRewardAdTime < LATE_REWARD_MAX_AGE_MS) return;
+        sPreloadUnit = unit;
+        final Context app = context.getApplicationContext();
+        final String screenName = MailER_AnalyticsManager.getNormalizedScreenName(context);
+        final long startedAt = System.currentTimeMillis();
+        MailER_AnalyticsManager.getInstance().trackAdRequest(app, MailER_AnalyticsManager.FORMAT_REWARDED, unit, "reward_video", screenName);
+        RewardedAd.load(app, unit, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+            @Override
+            public void onAdLoaded(@NonNull RewardedAd ad) {
+                RewardedAdLoadCallback waiter = sPreloadWaiter;
+                sPreloadUnit = "";
+                sPreloadWaiter = null;
+                if (waiter != null) {
+                    waiter.onAdLoaded(ad);
+                    return;
+                }
+                MailER_AnalyticsManager.getInstance().trackAdLoaded(app, MailER_AnalyticsManager.FORMAT_REWARDED, unit, "reward_video", screenName, System.currentTimeMillis() - startedAt, false);
+                sLateRewardAd = ad;
+                sLateRewardAdUnit = unit;
+                sLateRewardAdTime = System.currentTimeMillis();
+                Log.d("[ADS_LOG]", "🟢 Reward Video ready before the tap.");
+            }
+
+            @Override
+            public void onAdFailedToLoad(@NonNull LoadAdError error) {
+                RewardedAdLoadCallback waiter = sPreloadWaiter;
+                sPreloadUnit = "";
+                sPreloadWaiter = null;
+                if (waiter != null) {
+                    waiter.onAdFailedToLoad(error);
+                    return;
+                }
+                MailER_AnalyticsManager.getInstance().trackAdLoadFailed(app, MailER_AnalyticsManager.FORMAT_REWARDED, unit, "reward_video", screenName, error, System.currentTimeMillis() - startedAt);
+            }
+        });
+    }
+
+    /** Shows the ad now if the screen is in front, otherwise when the user comes back to it (never over another app). */
+    private static void presentWhenVisible(final Activity context, final RewardedAd ad, final String unit,
+                                           final String screenName, final OnRewardVideoResultListener resultListener) {
+        if (context.isFinishing() || context.isDestroyed()) {
+            keepForLater(ad, unit);
+            return;
+        }
+        if (MyApplication.isActivityInForegroundOrUnderAd(context)) {
+            presentRewardAd(context, ad, unit, screenName, resultListener);
+            return;
+        }
+        Log.d("[ADS_LOG]", "Reward Video loaded while the app is in the background; it will be shown when the user returns.");
+        final android.app.Application app = context.getApplication();
+        app.registerActivityLifecycleCallbacks(new android.app.Application.ActivityLifecycleCallbacks() {
+            @Override public void onActivityResumed(@NonNull Activity a) {
+                if (a != context) return;
+                app.unregisterActivityLifecycleCallbacks(this);
+                presentRewardAd(context, ad, unit, screenName, resultListener);
+            }
+            @Override public void onActivityDestroyed(@NonNull Activity a) {
+                if (a != context) return;
+                app.unregisterActivityLifecycleCallbacks(this);
+                keepForLater(ad, unit);
+            }
+            @Override public void onActivityCreated(@NonNull Activity a, android.os.Bundle b) {}
+            @Override public void onActivityStarted(@NonNull Activity a) {}
+            @Override public void onActivityPaused(@NonNull Activity a) {}
+            @Override public void onActivityStopped(@NonNull Activity a) {}
+            @Override public void onActivitySaveInstanceState(@NonNull Activity a, @NonNull android.os.Bundle b) {}
+        });
+    }
+
+    private static void keepForLater(RewardedAd ad, String unit) {
+        sLateRewardAd = ad;
+        sLateRewardAdUnit = unit;
+        sLateRewardAdTime = System.currentTimeMillis();
+        Log.d("[ADS_LOG]", "Reward Video kept for the next reward request (its screen was closed).");
+    }
+
     private static void presentRewardAd(final Activity context, final RewardedAd ad, final String finalRewardAdId,
                                         final String screenName, final OnRewardVideoResultListener resultListener) {
         final boolean[] isEarned = new boolean[]{false};
+        // Real-time Ad Revenue Tracking (ILRD): set here so that cached ads are reported too.
+        ad.setOnPaidEventListener(adValue -> {
+            MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, adValue);
+        });
         ad.setFullScreenContentCallback(new FullScreenContentCallback() {
             @Override
             public void onAdDismissedFullScreenContent() {
@@ -185,6 +287,7 @@ public class MailER_RewardVideoManager {
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_REWARDED);
                 MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
@@ -203,21 +306,13 @@ public class MailER_RewardVideoManager {
         if (preferenceClass == null) {
             preferenceClass = new MailER_PreferenceClass(context);
         }
-        if (customAdId != null && !customAdId.trim().isEmpty()) {
-            AD_google_Rw = customAdId.trim();
-        } else {
-            AD_google_Rw = preferenceClass.getAdsId("premium_reward_ad_id");
-            if (AD_google_Rw == null || AD_google_Rw.isEmpty()) {
-                AD_google_Rw = preferenceClass.getAdsId("RewardVideoUnitID");
-            }
-            if (AD_google_Rw == null || AD_google_Rw.isEmpty()) {
-                AD_google_Rw = preferenceClass.getAdsId("editor_reward_ad_id");
-            }
-            if (AD_google_Rw == null || AD_google_Rw.isEmpty()) {
-                AD_google_Rw = preferenceClass.getAdsId("google_Rw_ID");
-            }
+        if (MailER_AdClickProtectionManager.isFormatBlocked(context, MailER_AnalyticsManager.FORMAT_REWARDED)) {
+            // No ad may be requested or shown: never hold the user, same as when no ad is available.
+            Log.d("[ADS_LOG]", "🛡️ Reward Video skipped: ad click protection is active.");
+            if (resultListener != null) resultListener.onRewardEarned();
+            return;
         }
-        AD_google_Rw = MailER_PreferenceClass.getSafeAdUnitId(AD_google_Rw, "reward");
+        AD_google_Rw = resolveAdUnit(preferenceClass, customAdId);
         if (!MailER_ConsentGate.canRequestAds(context)) {
             // No ad may be requested before consent: grant access (same as the existing load-timeout path).
             if (resultListener != null) resultListener.onRewardEarned();
@@ -264,7 +359,10 @@ public class MailER_RewardVideoManager {
         final long loadStartTime = System.currentTimeMillis();
 
         MailER_AnalyticsManager.getInstance().trackAdShowAttempt(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, false);
-        MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
+        final boolean joinPreload = finalRewardAdId.equals(sPreloadUnit);
+        if (!joinPreload) {
+            MailER_AnalyticsManager.getInstance().trackAdRequest(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName);
+        }
 
         final android.os.Handler timeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
         final Runnable timeoutRunnable = () -> {
@@ -285,8 +383,7 @@ public class MailER_RewardVideoManager {
         };
         timeoutHandler.postDelayed(timeoutRunnable, timeoutMs);
 
-        AdRequest adRequest = new AdRequest.Builder().build();
-        RewardedAd.load(context, AD_google_Rw, adRequest, new RewardedAdLoadCallback() {
+        RewardedAdLoadCallback loadCallback = new RewardedAdLoadCallback() {
             @Override
             public void onAdLoaded(@NonNull RewardedAd ad) {
                 timeoutHandler.removeCallbacks(timeoutRunnable);
@@ -304,17 +401,12 @@ public class MailER_RewardVideoManager {
                 Log.d("[ADS_LOG]", "🟢 Reward Video Ad Loaded Successfully!");
                 MailER_AnalyticsManager.getInstance().trackAdLoaded(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, durationMs, false);
 
-                // Real-time Ad Revenue Tracking (ILRD)
-                ad.setOnPaidEventListener(adValue -> {
-                    MailER_AnalyticsManager.getInstance().trackAdRevenue(context, MailER_AnalyticsManager.FORMAT_REWARDED, finalRewardAdId, "reward_video", screenName, adValue);
-                });
-
                 if (alertDialog != null && alertDialog.isShowing()) {
                     try {
                         alertDialog.dismiss();
                     } catch (Exception ignored) {}
                 }
-                presentRewardAd(context, ad, finalRewardAdId, screenName, resultListener);
+                presentWhenVisible(context, ad, finalRewardAdId, screenName, resultListener);
             }
 
             @Override
@@ -334,7 +426,12 @@ public class MailER_RewardVideoManager {
                 // FAIL OPEN: Grant reward if ad fails to load
                 if (resultListener != null) resultListener.onRewardEarned();
             }
-        });
+        };
+        if (joinPreload) {
+            sPreloadWaiter = loadCallback;
+        } else {
+            RewardedAd.load(context, finalRewardAdId, new AdRequest.Builder().build(), loadCallback);
+        }
     }
 
     public static void fbInterstitial(Context context, MailER_InterstitialAdManager.OnRewardAdLoadInterface onAdLoadInterface) {

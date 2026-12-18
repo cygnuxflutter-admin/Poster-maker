@@ -77,7 +77,7 @@ public class MailER_ShareActivity extends AppCompatActivity implements View.OnCl
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_ShareActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_ShareActivity.this, () -> finish());
             }
         });
         findByID();

@@ -75,6 +75,7 @@ import com.festival.flyer.postermaker.model.MailER_TemplateModel;
 import com.festival.flyer.postermaker.model.MailER_TextModel;
 import com.festival.flyer.postermaker.utils.MailER_BitmapUtils;
 import com.festival.flyer.postermaker.utils.MailER_DatabaseHandler;
+import com.festival.flyer.postermaker.utils.MailER_DesignStore;
 import com.festival.flyer.postermaker.utils.MailER_FileUtils;
 import com.festival.flyer.postermaker.utils.MailER_MaterialDialogUtils;
 import com.festival.flyer.postermaker.utils.MailER_NetworkUtils;
@@ -163,6 +164,26 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     private String savePathWithWaterMark = null;
     private boolean isPosterSaved = false;
 
+    // ---- Saved design / draft of this editing session (see MailER_DesignStore) ----
+    private String designUid = "";          // saved design that "save" updates; empty until the first save
+    private String draftUid = MailER_DesignStore.newUid(); // automatic draft of this session
+    private String baseDraftUid = "";       // older draft that was opened in this session
+    private boolean premiumSource = false;  // made from content unlocked with an ad
+    private long accessAt = 0L;
+    private final ArrayList<String> exportedImages = new ArrayList<>();
+    private MailER_TemplateInfo openedRow = null;
+    private volatile String loadedFolder = ""; // its files are still used by undo
+    private final List<MailER_TemplateInfo> filesToDelete = Collections.synchronizedList(new ArrayList<>());
+    private boolean editorReady = false;    // everything is loaded on the canvas
+    private boolean hasUnsavedChanges = false;
+    private int changeCount = 0, draftedChangeCount = 0;
+    private volatile int draftEpoch = 0;    // raised when the draft is no longer wanted; older queued writes are skipped
+    private boolean skipDraft = false;
+    private Runnable pendingActivityResult = null;
+    private final Handler draftHandler = new Handler(android.os.Looper.getMainLooper());
+    private final Runnable draftRunnable = this::autoSaveDraft;
+    private static final long DRAFT_DELAY_MS = 15000L;
+
     private boolean isRewarded = false;
     private com.afollestad.materialdialogs.MaterialDialog progressDialog;
     private MailER_PreferenceClass prefManager;
@@ -184,6 +205,18 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         if (savedInstanceState == null) {
             resetActionCount = 0;
             undoRedoActionCount = 0;
+            // Undo/redo history belongs to one editing session: clear the old one so the tables do not grow forever.
+            // Runs on the AsyncTask serial executor, so it finishes before this session's first undo snapshot.
+            final android.content.Context appCtx = getApplicationContext();
+            AsyncTask.SERIAL_EXECUTOR.execute(() -> {
+                try {
+                    MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(appCtx);
+                    dh.deleteUndoTemplateInfo();
+                    dh.deleteRedoTemplateInfo();
+                } catch (Exception e) {
+                    android.util.Log.w("PosterEdit", "Undo history not cleared: " + e.getMessage());
+                }
+            });
         }
         
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -200,7 +233,9 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     hideStickerControl();
                     return;
                 }
-                if (isPosterSaved) {
+                // Saved, or opened and not changed at all: nothing to lose, so no "Unsaved Work" question
+                // (the design and any draft stay as they are)
+                if (isPosterSaved || (!hasUnsavedChanges && changeCount == 0)) {
                     com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_PosterEditActivity.this, "poster_editor", "home_screen");
                     finish();
                     return;
@@ -237,6 +272,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         boolean loadUserFrame = getIntent().getBooleanExtra("loadUserFrame", true);
 
         assert template_type != null;
+        if (!prepareSession(savedInstanceState)) {
+            Toast.makeText(this, R.string.design_not_opened, Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         if (template_type.equals("MY_TEMP")) {
             String bg_image = getIntent().getStringExtra("bg_path");
             if (loadUserFrame) {
@@ -245,11 +285,241 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 new setPosterAsync(false, null).execute();
             }
         } else {
-            int position = getIntent().getIntExtra("position", 0);
-            new LoadUserPosterAsync(position).execute();
+            new LoadUserPosterAsync(openedRow).execute();
         }
+        final android.content.Context appContext = getApplicationContext();
+        MailER_DesignStore.IO.execute(() -> MailER_DesignStore.deleteStaleFolders(appContext));
         //  assignPermission();
 
+    }
+
+    /** Opens the editor on a saved design or draft ({@link MailER_DesignStore}). */
+    public static void openDesign(android.app.Activity from, int rowId) {
+        Intent intent = new Intent(from, MailER_PosterEditActivity.class);
+        intent.putExtra("loadUserFrame", false);
+        intent.putExtra("Temp_Type", "USER");
+        intent.putExtra("template_id", rowId);
+        from.startActivity(intent);
+    }
+
+    /** Finds out which stored design (if any) this session works on. False = it no longer exists. */
+    private boolean prepareSession(Bundle state) {
+        if (state != null && state.containsKey("draft_uid")) {
+            // Recreated by the system: go on from the automatic draft, else from the saved design
+            draftUid = state.getString("draft_uid", draftUid);
+            designUid = state.getString("design_uid", "");
+            baseDraftUid = state.getString("base_draft_uid", "");
+            premiumSource = state.getBoolean("premium_source", false);
+            accessAt = state.getLong("access_at", 0L);
+            openedRow = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_DRAFT, draftUid);
+            hasUnsavedChanges = openedRow != null;
+            if (openedRow == null) openedRow = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_DRAFT, baseDraftUid);
+            if (openedRow == null) openedRow = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_SAVED, designUid);
+        } else if (!template_type.equals("MY_TEMP")) {
+            openedRow = MailER_DesignStore.findById(this, template_id);
+            if (openedRow != null) {
+                MailER_DesignStore.Meta meta = MailER_DesignStore.Meta.parse(openedRow.getSEEK_VALUE());
+                if (meta.uid.isEmpty()) { // saved by an older app version
+                    meta.uid = MailER_DesignStore.newUid();
+                    openedRow.setSEEK_VALUE(meta.toJson());
+                    MailER_DatabaseHandler.getDbHandler(this).updateSeekValue(openedRow.getTEMPLATE_ID(), openedRow.getSEEK_VALUE());
+                }
+                if (MailER_DesignStore.TYPE_DRAFT.equals(openedRow.getTYPE())) {
+                    baseDraftUid = meta.uid;
+                    designUid = meta.sourceUid;
+                    if (!meta.baseUid.isEmpty()) MailER_DesignStore.deleteDraft(this, meta.baseUid);
+                } else {
+                    designUid = meta.uid;
+                }
+            }
+        }
+
+        editorRewardTimerManager = new com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager(this);
+        editorRewardTimerManager.setListener(new com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager.TimerListener() {
+            @Override
+            public void onRewardEarned() {
+                accessAt = System.currentTimeMillis();
+            }
+
+            @Override
+            public void onExitChosen() {
+                discardDraft();
+            }
+        });
+
+        if (openedRow != null) {
+            template_type = "USER";
+            template_id = MailER_DesignStore.TYPE_SAVED.equals(openedRow.getTYPE()) ? openedRow.getTEMPLATE_ID() : 0;
+            MailER_DesignStore.Meta meta = MailER_DesignStore.Meta.parse(openedRow.getSEEK_VALUE());
+            premiumSource = meta.premium;
+            accessAt = meta.accessAt;
+            exportedImages.addAll(meta.images);
+            // Reopening never gives new free time, and premium content whose unlock has run out asks for the ad first
+            long unlockMs = MailER_PreferenceClass.getUnlockDurationMs(this, true);
+            boolean unlockOver = premiumSource && unlockMs >= 0 && System.currentTimeMillis() - accessAt > unlockMs;
+            editorRewardTimerManager.continueFrom(meta.usedMs < 0 || unlockOver
+                    ? com.festival.flyer.postermaker.adManager.MailER_EditorRewardTimerManager.USED_UP_MS : meta.usedMs);
+            return true;
+        }
+        if (!template_type.equals("MY_TEMP")) return false;
+
+        if (accessAt == 0L) {
+            accessAt = System.currentTimeMillis();
+            premiumSource = getIntent().getBooleanExtra("premium_source", false);
+            try {
+                if (posterCos != null && !posterCos.isEmpty()) {
+                    int postId = Integer.parseInt(posterCos.get(0).getPost_id());
+                    premiumSource |= MailER_PreferenceClass.isPosterUnlocked(this, postId)
+                            || MailER_PreferenceClass.isPosterEditUnlocked(this, postId);
+                }
+            } catch (Exception ignored) {}
+        }
+        return true;
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString("draft_uid", draftUid);
+        outState.putString("design_uid", designUid);
+        outState.putString("base_draft_uid", baseDraftUid);
+        outState.putBoolean("premium_source", premiumSource);
+        outState.putLong("access_at", accessAt);
+    }
+
+    /** The canvas is completely loaded. */
+    private void onEditorReady() {
+        editorReady = true;
+        if (pendingActivityResult != null) {
+            Runnable action = pendingActivityResult;
+            pendingActivityResult = null;
+            main_rel.post(action);
+        }
+    }
+
+    /** Call after every change of the design made by the user. */
+    public void markDesignChanged() {
+        if (isFinishing() || isDestroyed()) return; // a late undo/redo callback must not create a draft for a closed editor
+        isPosterSaved = false;
+        hasUnsavedChanges = true;
+        changeCount++;
+        draftHandler.removeCallbacks(draftRunnable);
+        draftHandler.postDelayed(draftRunnable, DRAFT_DELAY_MS);
+    }
+
+    private Bitmap captureWithoutFrames() {
+        setFramesDrawn(false);
+        try {
+            return MailER_BitmapUtils.viewToBitmap(this, center_rel);
+        } finally {
+            setFramesDrawn(true);
+        }
+    }
+
+    private void setFramesDrawn(boolean drawn) {
+        for (int i = 0; i < txt_stkr_rel.getChildCount(); i++) {
+            View child = txt_stkr_rel.getChildAt(i);
+            if (child instanceof MailER_AutofitTextRel) ((MailER_AutofitTextRel) child).setFrameDrawn(drawn);
+            else if (child instanceof MailER_ResizableStickerView) ((MailER_ResizableStickerView) child).setFrameDrawn(drawn);
+        }
+    }
+
+    private MailER_DesignStore.Snapshot captureDesign(Bitmap canvas) {
+        MailER_DesignStore.Snapshot s = new MailER_DesignStore.Snapshot();
+        s.background = bg_bitmap;
+        s.effectName = effect_name;
+        s.effectOpacity = effectController.effect_alpha_seekbar.getProgress();
+        s.width = main_rel.getWidth();
+        s.height = main_rel.getHeight();
+        s.children = snapshotEditorChildrenOnMain();
+        if (canvas != null) s.thumb = MailER_BitmapUtils.resizeBitmap(canvas, screenWidth / 2, screenHeight / 2);
+        return s;
+    }
+
+    private MailER_DesignStore.Meta designMeta(boolean draft) {
+        MailER_DesignStore.Meta meta = new MailER_DesignStore.Meta();
+        meta.uid = draft ? draftUid : designUid;
+        if (draft) {
+            meta.sourceUid = designUid;
+            meta.baseUid = baseDraftUid;
+        }
+        meta.usedMs = editorRewardTimerManager != null ? editorRewardTimerManager.getUsedMs() : 0L;
+        meta.premium = premiumSource;
+        meta.accessAt = accessAt;
+        meta.images.addAll(exportedImages);
+        return meta;
+    }
+
+    /** Background thread: removes files of replaced versions, except those undo may still need. */
+    private void releaseFiles(android.content.Context context, List<MailER_TemplateInfo> rows) {
+        for (MailER_TemplateInfo row : rows) {
+            if (loadedFolder.equals(row.getTEMP_PATH())) filesToDelete.add(row);
+            else MailER_DesignStore.deleteFiles(context, row);
+        }
+    }
+
+    /** Background thread: removes a draft that is not needed any more. */
+    private void removeDraft(android.content.Context context, String uid) {
+        MailER_TemplateInfo row = MailER_DesignStore.find(context, MailER_DesignStore.TYPE_DRAFT, uid);
+        if (row != null && MailER_DatabaseHandler.getDbHandler(context).deleteTemplateInfo(row.getTEMPLATE_ID())) {
+            releaseFiles(context, Collections.singletonList(row));
+        }
+    }
+
+    private void autoSaveDraft() {
+        draftHandler.removeCallbacks(draftRunnable);
+        if (skipDraft || !editorReady || !hasUnsavedChanges || changeCount == draftedChangeCount) return;
+        writeDraft(null);
+    }
+
+    private void writeDraft(androidx.core.util.Consumer<Boolean> done) {
+        final MailER_DesignStore.Snapshot snapshot;
+        try {
+            snapshot = captureDesign(captureWithoutFrames());
+        } catch (Exception | OutOfMemoryError e) {
+            Log.e("PosterDraft", "Draft not captured: " + e.getMessage());
+            if (done != null) done.accept(false);
+            return;
+        }
+        final MailER_DesignStore.Meta meta = designMeta(true);
+        final int epoch = draftEpoch, changes = changeCount;
+        final android.content.Context context = getApplicationContext();
+        MailER_DesignStore.IO.execute(() -> {
+            if (epoch != draftEpoch) return;
+            List<MailER_TemplateInfo> replaced = new ArrayList<>();
+            boolean ok = MailER_DesignStore.save(context, snapshot, MailER_DesignStore.TYPE_DRAFT, meta, replaced) != null;
+            releaseFiles(context, replaced);
+            if (ok) MailER_DesignStore.trimDrafts(context, meta);
+            runOnUiThread(() -> {
+                if (ok) draftedChangeCount = changes;
+                if (done != null) done.accept(ok);
+            });
+        });
+    }
+
+    /** Drops the changes of this session; a saved design or an older draft that was opened stays as it was. */
+    private void discardDraft() {
+        skipDraft = true;
+        draftEpoch++;
+        draftHandler.removeCallbacks(draftRunnable);
+        final android.content.Context context = getApplicationContext();
+        final String uid = draftUid;
+        MailER_DesignStore.IO.execute(() -> removeDraft(context, uid));
+    }
+
+    /** The design is saved, so its drafts are not needed any more. */
+    private void onDesignStored() {
+        hasUnsavedChanges = false;
+        isPosterSaved = true;
+        draftEpoch++;
+        draftHandler.removeCallbacks(draftRunnable);
+        final android.content.Context context = getApplicationContext();
+        final String uid = draftUid, base = baseDraftUid;
+        baseDraftUid = "";
+        MailER_DesignStore.IO.execute(() -> {
+            removeDraft(context, uid);
+            removeDraft(context, base);
+        });
     }
 
     /*private void assignPermission() {
@@ -500,7 +770,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     public void notifyUndoRedo(String type, String operation, int position) {
-        isPosterSaved = false;
+        markDesignChanged();
         new saveTempUndoRedoTaskAsync(type, operation, position).execute();
     }
 
@@ -519,6 +789,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             child_type = "sticker";
         }
 
+        markDesignChanged();
         new createUndoRedoAsync(true, true, "delete", child_type).execute();
     }
 
@@ -651,6 +922,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 } else {
                     child_type = "sticker";
                 }
+                markDesignChanged();
                 new createUndoRedoAsync(true, true, "move", child_type).execute();
                 first_click = true;
             }
@@ -673,7 +945,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             failedNotifyRedoData = true;
         }
         notifyRedoData = false;
-
+        if (first_click) markDesignChanged(); // final position of a move / resize / rotate
 
         if (v instanceof MailER_AutofitTextRel) {
             this.lay_StkrMain.setVisibility(View.GONE);
@@ -756,6 +1028,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     }
 
     public void addNewAutofitTextRel(MailER_AutofitTextRel autofitTextRel, MailER_TextInfo textInfo) {
+        markDesignChanged();
         new saveTempUndoRedoTaskAsync("text", "nothing", -1).execute();
         txt_stkr_rel.addView(autofitTextRel);
         removeImageViewControl();
@@ -770,6 +1043,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
     public void addNewResizableStickerView(MailER_ResizableStickerView resizableStickerView, MailER_StickerInfo stickerInfo, boolean show) {
 
+        markDesignChanged();
         new saveTempUndoRedoTaskAsync("sticker", "nothing", -1).execute();
 
         txt_stkr_rel.addView(resizableStickerView);
@@ -1092,6 +1366,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             hideEffectControl();
             hideListControl();
 
+            markDesignChanged();
+            editorReady = false; // until the original is loaded again
             if (txt_stkr_rel != null) {
                 txt_stkr_rel.removeAllViews();
             }
@@ -1124,8 +1400,11 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     new setPosterAsync(false, null).execute();
                 }
             } else {
-                int position = getIntent().getIntExtra("position", 0);
-                new LoadUserPosterAsync(position).execute();
+                // Back to the last stored version
+                MailER_TemplateInfo row = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_SAVED, designUid);
+                if (row == null) row = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_DRAFT, baseDraftUid);
+                if (row == null) row = MailER_DesignStore.find(this, MailER_DesignStore.TYPE_DRAFT, draftUid);
+                new LoadUserPosterAsync(row).execute();
             }
         });
     }
@@ -1161,6 +1440,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         btnCancel.setOnClickListener(v -> dialog.dismiss());
 
         String adType = prefManager != null ? prefManager.getDataType("editor_reset_ad_type", "reward") : "reward";
+        final String rewardAdId = prefManager != null ? prefManager.getAdsId("editor_reset_ad_id") : null;
+        if (!"interstitial".equalsIgnoreCase(adType)) MailER_RewardVideoManager.preload(this, rewardAdId);
 
         btnWatchAd.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_reset_reward", "poster_editor");
@@ -1178,7 +1459,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     });
                 });
             } else {
-                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, rewardAdId, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
                     @Override
                     public void onRewardEarned() {
                         runOnUiThread(() -> {
@@ -1298,6 +1579,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         btnCancel.setOnClickListener(v -> dialog.dismiss());
 
         String adType = prefManager != null ? prefManager.getDataType("editor_undo_redo_ad_type", "reward") : "reward";
+        final String rewardAdId = prefManager != null ? prefManager.getAdsId("editor_undo_redo_ad_id") : null;
+        if (!"interstitial".equalsIgnoreCase(adType)) MailER_RewardVideoManager.preload(this, rewardAdId);
 
         btnWatchAd.setOnClickListener(v -> {
             MailER_AnalyticsManager.getInstance().trackRewardPopup(MailER_PosterEditActivity.this, "accepted", "editor_undo_redo_reward", "poster_editor");
@@ -1311,7 +1594,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     performUndoRedoAction(isUndo);
                 });
             } else {
-                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
+                MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, rewardAdId, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
                     @Override
                     public void onRewardEarned() {
                         btnWatchAd.setEnabled(true);
@@ -1474,6 +1757,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         btnCancelDialog.setOnClickListener(v -> dialog.dismiss());
 
         // Watch Ad to Download (No Watermark)
+        MailER_RewardVideoManager.preload(this, null);
         btnRemoveWatermark.setOnClickListener(v -> {
             btnRemoveWatermark.setEnabled(false);
             MailER_RewardVideoManager.showRewardVideoAd(MailER_PosterEditActivity.this, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
@@ -1569,6 +1853,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
 
         final String finalAdId = customAdId;
         final String finalAdType = adType;
+        if (!"interstitial".equalsIgnoreCase(finalAdType)) MailER_RewardVideoManager.preload(this, finalAdId);
 
         btnWatchAd.setOnClickListener(v -> {
             btnWatchAd.setEnabled(false);
@@ -1887,6 +2172,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
     @Override
     protected void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (!editorReady) {
+            // The system closed the editor while the camera / gallery was open: wait until the design is loaded again
+            pendingActivityResult = () -> handleActivityResult(requestCode, resultCode, data);
+            return;
+        }
+        handleActivityResult(requestCode, resultCode, data);
+    }
+
+    private void handleActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
         int CROP_REQUEST_CODE = 0x2019;
         if (resultCode == RESULT_OK && requestCode == SELECT_PICTURE_FROM_CAMERA) {
             if (this.camera_file == null) this.camera_file = new File(getCacheDir(), ".temp.jpg"); // lost after process death
@@ -1941,6 +2235,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 if (main_rel != null) {
                     main_rel.invalidate();
                 }
+                markDesignChanged();
                 new createUndoRedoAsync(false, false, "nothing", "both").execute();
                 if (buttonAnimHelper != null) {
                     buttonAnimHelper.highlightResetButton();
@@ -2094,7 +2389,36 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         btn_yes.setOnClickListener(v -> {
             com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackGenericEvent(this, "editor_discard_changes", null);
             dialog.dismiss();
+            discardDraft();
             finish();
+        });
+
+        TextView btn_save_draft = dialog.findViewById(R.id.btn_save_draft);
+        btn_save_draft.setVisibility(hasUnsavedChanges && editorReady ? View.VISIBLE : View.GONE);
+        btn_save_draft.setOnClickListener(v -> {
+            btn_save_draft.setEnabled(false);
+            btn_yes.setEnabled(false);
+            dialog.setCancelable(false);
+            draftHandler.removeCallbacks(draftRunnable);
+            writeDraft(ok -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!ok) {
+                    btn_save_draft.setEnabled(true);
+                    btn_yes.setEnabled(true);
+                    dialog.setCancelable(true);
+                    Toast.makeText(this, R.string.draft_not_saved, Toast.LENGTH_LONG).show();
+                    return;
+                }
+                com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackGenericEvent(this, "editor_draft_saved", null);
+                skipDraft = true;
+                final android.content.Context context = getApplicationContext();
+                final String base = baseDraftUid;
+                baseDraftUid = "";
+                MailER_DesignStore.IO.execute(() -> removeDraft(context, base));
+                Toast.makeText(this, R.string.draft_saved, Toast.LENGTH_LONG).show();
+                dialog.dismiss();
+                finish();
+            });
         });
 
         TextView btn_no = dialog.findViewById(R.id.btn_no);
@@ -2147,23 +2471,6 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         stickerInfo.setFIELD_TWO("0,0");
         MailER_ResizableStickerView riv = new MailER_ResizableStickerView(this);
         addNewResizableStickerView(riv, stickerInfo, true);
-    }
-
-    private void saveComponent(long templateId, MailER_DatabaseHandler dh, String path) {
-        template_id = (int) templateId;
-        int childCount = txt_stkr_rel.getChildCount();
-        for (int i = 0; i < childCount; i++) {
-            View child = txt_stkr_rel.getChildAt(i);
-            if (child instanceof MailER_AutofitTextRel) {
-                MailER_TextInfo textInfo = ((MailER_AutofitTextRel) child).getTextInfo();
-                textInfo.setTEMPLATE_ID((int) templateId);
-                textInfo.setORDER(i);
-                textInfo.setTYPE("TEXT");
-                dh.insertTextRow(textInfo);
-            } else {
-                saveShapeAndSticker(templateId, i, dh, path);
-            }
-        }
     }
 
     /**
@@ -2269,16 +2576,6 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 dh.insertRedoComponentInfoRow(ci);
             }
         }
-    }
-
-    public void saveShapeAndSticker(long templateId, int i, MailER_DatabaseHandler dh, String path) {
-        String sticker_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, path, ((MailER_ResizableStickerView) txt_stkr_rel.getChildAt(i)).getMainImageBitmap());
-        MailER_StickerInfo ci = ((MailER_ResizableStickerView) txt_stkr_rel.getChildAt(i)).getComponentInfo();
-        ci.setTEMPLATE_ID((int) templateId);
-        ci.setTYPE("STICKER");
-        ci.setORDER(i);
-        ci.setSTKR_PATH(sticker_image);
-        dh.insertComponentInfoRow(ci);
     }
 
     public void saveUndoSticker(long templateId, int i, MailER_DatabaseHandler dh) {
@@ -2477,6 +2774,18 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         if (editorRewardTimerManager != null) {
             editorRewardTimerManager.pauseTimer();
         }
+        autoSaveDraft();
+        // Keep the used free time with every stored version, so closing and reopening gives no extra free editing
+        if (editorRewardTimerManager != null) {
+            final android.content.Context context = getApplicationContext();
+            final String design = designUid, draft = draftUid, base = baseDraftUid;
+            final long usedMs = editorRewardTimerManager.getUsedMs(), access = accessAt;
+            MailER_DesignStore.IO.execute(() -> {
+                MailER_DesignStore.updateAccess(context, MailER_DesignStore.TYPE_SAVED, design, usedMs, access);
+                MailER_DesignStore.updateAccess(context, MailER_DesignStore.TYPE_DRAFT, draft, usedMs, access);
+                MailER_DesignStore.updateAccess(context, MailER_DesignStore.TYPE_DRAFT, base, usedMs, access);
+            });
+        }
     }
 
     @Override
@@ -2485,7 +2794,12 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         if (isFinishing()) {
             resetActionCount = 0;
             undoRedoActionCount = 0;
+            final android.content.Context context = getApplicationContext();
+            MailER_DesignStore.IO.execute(() -> {
+                for (MailER_TemplateInfo row : new ArrayList<>(filesToDelete)) MailER_DesignStore.deleteFiles(context, row);
+            });
         }
+        draftHandler.removeCallbacks(draftRunnable);
         if (editorRewardTimerManager != null) {
             editorRewardTimerManager.destroy();
         }
@@ -2499,6 +2813,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
             this.effect_name = effect_name;
             Drawable drawable = Drawable.createFromResourceStream(getResources(), new TypedValue(), getAssets().open(effect_name), null);
             trans_img.setImageDrawable(drawable);
+            markDesignChanged();
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -2514,13 +2829,12 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         Bitmap bg_bitmap;
         Drawable drawable = null;
         int overlay_opacity = 0;
-        List<MailER_TemplateInfo> templateList = new ArrayList<>();
-        int position;
+        final MailER_TemplateInfo row;
         ArrayList<MailER_TextInfo> textInfoList = new ArrayList<>();
         ArrayList<MailER_StickerInfo> stickerInfoList = new ArrayList<>();
 
-        public LoadUserPosterAsync(int position) {
-            this.position = position;
+        public LoadUserPosterAsync(MailER_TemplateInfo row) {
+            this.row = row;
         }
 
         @Override
@@ -2531,34 +2845,34 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         @Override
         protected String doInBackground(String... strings) {
             MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(getApplicationContext());
-            this.templateList = dh.getTemplateListDes("USER");
-            MailER_TemplateInfo templateInfo = (MailER_TemplateInfo) this.templateList.get(position);
+            if (row == null) return null;
+            try {
+                textInfoList = dh.getTextInfoList(row.getTEMPLATE_ID());
+                stickerInfoList = dh.getComponentInfoList(row.getTEMPLATE_ID(), "STICKER");
 
-            textInfoList = dh.getTextInfoList(templateList.get(position).getTEMPLATE_ID());
-            stickerInfoList = dh.getComponentInfoList(templateList.get(position).getTEMPLATE_ID(), "STICKER");
+                String overlay_Name = row.getOVERLAY_NAME() == null ? "" : row.getOVERLAY_NAME();
+                overlay_opacity = row.getOVERLAY_OPACITY();
+                path = row.getTEMP_PATH();
+                loadedFolder = path == null ? "" : path;
+                effect_name = overlay_Name;
 
-            String bg_image = templateInfo.getFRAME_NAME();
-            String overlay_Name = templateInfo.getOVERLAY_NAME();
-            overlay_opacity = templateInfo.getOVERLAY_OPACITY();
-            path = templateInfo.getTEMP_PATH();
+                // Positions are pixels of the canvas the design was saved on, so use exactly that canvas again
+                String[] concat = row.getRATIO().split(":");
+                mainWidth = Integer.parseInt(concat[0]);
+                mainHeight = Integer.parseInt(concat[1]);
 
-            effect_name = overlay_Name;
-            effectController.effect_alpha_seekbar.setProgress(overlay_opacity);
-
-            bg_path = bg_image;
-            bg_bitmap = BitmapFactory.decodeFile(bg_image);
-            bg_bitmap = MailER_BitmapUtils.bitmapRatio("", bg_bitmap, screenWidth, screenHeight);
-
-            String[] concat = templateInfo.getRATIO().split(":");
-            mainWidth = Integer.parseInt(concat[0]);
-            mainHeight = Integer.parseInt(concat[1]);
-
-            if (!overlay_Name.equals("")) {
-                try {
-                    drawable = Drawable.createFromResourceStream(getResources(), new TypedValue(), getAssets().open(overlay_Name), null);
-                } catch (IOException e) {
-                    e.printStackTrace();
+                bg_path = row.getFRAME_NAME();
+                Bitmap decoded = BitmapFactory.decodeFile(bg_path);
+                if (decoded != null && (decoded.getWidth() != mainWidth || decoded.getHeight() != mainHeight)) {
+                    decoded = Bitmap.createScaledBitmap(decoded, mainWidth, mainHeight, true);
                 }
+                bg_bitmap = decoded;
+
+                if (!overlay_Name.equals("")) {
+                    drawable = Drawable.createFromResourceStream(getResources(), new TypedValue(), getAssets().open(overlay_Name), null);
+                }
+            } catch (Exception | OutOfMemoryError e) {
+                Log.e("LoadDesign", "Design not loaded: " + e.getMessage());
             }
 
             MailER_PosterEditActivity.this.txtShapeList = new HashMap<>();
@@ -2574,6 +2888,15 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         @Override
         protected void onPostExecute(String s) {
             super.onPostExecute(s);
+            if (isFinishing() || isDestroyed()) return;
+            if (bg_bitmap == null) {
+                if (mMaterialDialog != null && mMaterialDialog.isShowing())
+                    mMaterialDialog.dismiss();
+                Toast.makeText(MailER_PosterEditActivity.this, R.string.design_not_opened, Toast.LENGTH_LONG).show();
+                skipDraft = true;
+                finish();
+                return;
+            }
             try {
 
                 center_rel.setAspectRatio((float) bg_bitmap.getWidth() / bg_bitmap.getHeight());
@@ -2586,11 +2909,20 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 MailER_PosterEditActivity.this.bg_bitmap = bg_bitmap;
                 trans_img.setImageDrawable(drawable);
                 effectController.effect_alpha_seekbar.setProgress(overlay_opacity);
+                setOverlayOpacity(overlay_opacity);
 
                 int[] los1 = new int[2];
                 MailER_PosterEditActivity.this.lay_scroll.getLocationOnScreen(los1);
                 MailER_PosterEditActivity.this.parentY = (float) los1[1];
 
+                runAfterMainRelLayout(this::addElements);
+            } catch (Exception e) {
+                Log.e("LoadDesign", "Design not shown: " + e.getMessage());
+            }
+        }
+
+        private void addElements() {
+            try {
                 List<Integer> sortedKeys = new ArrayList<>(MailER_PosterEditActivity.this.txtShapeList.keySet());
                 Collections.sort(sortedKeys);
                 int len = sortedKeys.size();
@@ -2625,9 +2957,13 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 rl_watermark.setVisibility(View.VISIBLE); // visible
 
                 main_rel.startAnimation(AnimationUtils.loadAnimation(MailER_PosterEditActivity.this, R.anim.spawner_bounce));
-
+                onEditorReady();
             } catch (Exception e) {
-                e.getMessage();
+                // An incomplete canvas must never be stored over the saved design
+                Log.e("LoadDesign", "Design not shown completely: " + e.getMessage());
+                Toast.makeText(MailER_PosterEditActivity.this, R.string.design_not_opened, Toast.LENGTH_LONG).show();
+                skipDraft = true;
+                finish();
             }
         }
     }
@@ -2700,6 +3036,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     // in the wrong place on some opens. Wait for the layout pass first (with a safety timeout).
                     runAfterMainRelLayout(() -> new SetPosterDataAsync().execute());
                 } else {
+                    onEditorReady();
                     new createUndoRedoAsync(false, false, "nothing", "both").execute();
                     if (mMaterialDialog != null && mMaterialDialog.isShowing())
                         mMaterialDialog.dismiss();
@@ -2892,6 +3229,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 }
             }
 
+            onEditorReady();
             new createUndoRedoAsync(false, false, "nothing", "both").execute();
             if (mMaterialDialog != null && mMaterialDialog.isShowing())
                 mMaterialDialog.dismiss();
@@ -2909,6 +3247,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         Bitmap capturedThumbBitmap = null;
         boolean isWatermarkGone = false;
         boolean save;
+        MailER_DesignStore.Snapshot design = null;
+        MailER_TemplateInfo storedRow = null;
 
         public saveTemplateAsync(boolean save) {
             this.save = save;
@@ -2925,7 +3265,8 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 // Pre-capture view bitmaps safely on Main UI thread before launching background thread
                 capturedPosterBitmap = MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, isWatermarkGone ? main_rel : center_rel);
                 capturedThumbBitmap = MailER_BitmapUtils.viewToBitmap(MailER_PosterEditActivity.this, center_rel);
-            } catch (Exception e) {
+                if (editorReady) design = captureDesign(capturedThumbBitmap);
+            } catch (Exception | OutOfMemoryError e) {
                 android.util.Log.e("saveTemplateAsync", "Error capturing view bitmaps: " + e.getMessage());
             }
 
@@ -2950,49 +3291,20 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                     lastSavedPosterBitmap = current;
                 }
 
-                // 2. Clean previous template info if editing an existing project
-                if (template_id != 0) {
-                    try {
-                        MailER_DatabaseHandler dhOld = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
-                        dhOld.deleteTemplateInfo(template_id);
-                        File folder = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "MyDesigns/" + path);
-                        File folder2 = MailER_FileUtils.getSaveFileLocation(MailER_PosterEditActivity.this, "category1/" + path);
-                        if (folder.exists()) MailER_FileUtils.deleteRecursive(folder);
-                        if (folder2.exists()) MailER_FileUtils.deleteRecursive(folder2);
-                    } catch (Exception ignored) {}
-                }
-
-                // 3. Save thumbnail and project components to SQLite for re-editing
-                try {
-                    String thumbPath = "";
-                    if (capturedThumbBitmap != null) {
-                        Bitmap resized = MailER_BitmapUtils.resizeBitmap(capturedThumbBitmap, ((int) MailER_PosterEditActivity.this.screenWidth) / 2, ((int) MailER_PosterEditActivity.this.screenHeight) / 2);
-                        thumbPath = MailER_BitmapUtils.saveBitmapObject(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, resized);
+                // 2. Store the editable design. The previous version is replaced only after the new one is complete.
+                if (design != null) {
+                    if (designUid.isEmpty()) designUid = MailER_DesignStore.newUid();
+                    if (savePath != null) {
+                        String image = new File(savePath).getName();
+                        if (!exportedImages.contains(image)) exportedImages.add(image);
                     }
-
-                    String bg_image = "";
-                    if (bg_bitmap != null && !bg_bitmap.isRecycled()) {
-                        bg_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, bg_bitmap);
-                    } else if (capturedThumbBitmap != null && !capturedThumbBitmap.isRecycled()) {
-                        bg_image = MailER_BitmapUtils.saveBitmapObject1(MailER_PosterEditActivity.this, MailER_FileUtils.save_path, capturedThumbBitmap);
-                    }
-
-                    MailER_TemplateInfo ti = new MailER_TemplateInfo();
-                    ti.setTHUMB_URI(thumbPath);
-                    ti.setFRAME_NAME(bg_image);
-                    ti.setTYPE("USER");
-                    ti.setTEMP_PATH(path);
-                    ti.setOVERLAY_NAME(effect_name);
-                    ti.setOVERLAY_OPACITY(effectController != null && effectController.effect_alpha_seekbar != null ? effectController.effect_alpha_seekbar.getProgress() : 100);
-                    ti.setRATIO(main_rel != null ? (main_rel.getWidth() + ":" + main_rel.getHeight()) : "1:1");
-                    MailER_DatabaseHandler dh = MailER_DatabaseHandler.getDbHandler(MailER_PosterEditActivity.this);
-                    MailER_PosterEditActivity.this.saveComponent(dh.insertTemplateRow(ti), dh, path);
-                } catch (Exception e) {
-                    android.util.Log.e("saveTemplateAsync", "Error saving project data to DB: " + e.getMessage());
+                    List<MailER_TemplateInfo> replaced = new ArrayList<>();
+                    storedRow = MailER_DesignStore.save(getApplicationContext(), design, MailER_DesignStore.TYPE_SAVED, designMeta(false), replaced);
+                    releaseFiles(getApplicationContext(), replaced);
                 }
 
                 return savePath;
-            } catch (Exception e) {
+            } catch (Exception | OutOfMemoryError e) {
                 android.util.Log.e("saveTemplateAsync", "Fatal error in doInBackground: " + e.getMessage());
                 return savePath;
             }
@@ -3001,13 +3313,24 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
         @Override
         protected void onPostExecute(String path) {
             super.onPostExecute(path);
-            if (mMaterialDialog != null && mMaterialDialog.isShowing()) {
-                mMaterialDialog.dismiss();
+            try {
+                if (mMaterialDialog != null && mMaterialDialog.isShowing()) mMaterialDialog.dismiss();
+            } catch (Exception ignored) {
             }
+
+            if (storedRow != null) {
+                template_id = storedRow.getTEMPLATE_ID();
+                onDesignStored();
+            }
+            // The user left the editor while saving (e.g. Exit in the time-over popup): no dialog, no Share screen.
+            if (isFinishing() || isDestroyed()) return;
 
             if (save) {
                 if (path != null && !path.isEmpty()) {
-                    isPosterSaved = true;
+                    if (storedRow == null) {
+                        // The image is safe, the editable design is not: the changes still count as unsaved
+                        Toast.makeText(MailER_PosterEditActivity.this, R.string.design_not_saved, Toast.LENGTH_LONG).show();
+                    }
                     if (buttonAnimHelper != null) {
                         buttonAnimHelper.showSaveSuccessAnim(true);
                     }
@@ -3020,7 +3343,13 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 }
                 return;
             }
-            isPosterSaved = true;
+            if (storedRow == null) {
+                if (buttonAnimHelper != null) {
+                    buttonAnimHelper.stopDownloadArrowAnim();
+                }
+                Toast.makeText(MailER_PosterEditActivity.this, R.string.design_not_saved, Toast.LENGTH_LONG).show();
+                return;
+            }
             if (buttonAnimHelper != null) {
                 buttonAnimHelper.showSaveSuccessAnim(false);
             }
@@ -3370,6 +3699,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 btn_undo.setVisibility(View.VISIBLE);
                 btn_redo.setVisibility(View.VISIBLE);
                 progress_undo_redo.setVisibility(View.GONE);
+                markDesignChanged(); // undo / redo finished
                 refreshEditorButtonAnimState();
             }, 500);
         }
@@ -3486,6 +3816,7 @@ public class MailER_PosterEditActivity extends AppCompatActivity implements View
                 btn_undo.setVisibility(View.VISIBLE);
                 btn_redo.setVisibility(View.VISIBLE);
                 progress_undo_redo.setVisibility(View.GONE);
+                markDesignChanged(); // undo / redo finished
                 refreshEditorButtonAnimState();
             }, 500);
 

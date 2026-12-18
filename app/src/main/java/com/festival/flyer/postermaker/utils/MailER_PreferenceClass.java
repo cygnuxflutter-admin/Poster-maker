@@ -38,7 +38,8 @@ public class MailER_PreferenceClass {
 
     public static String resolveUserSpecificJson(String rawJson, String acquisitionType) {
         if (rawJson == null || rawJson.trim().isEmpty()) return "";
-        if (acquisitionType == null || "unknown".equalsIgnoreCase(acquisitionType)) return rawJson;
+        // "unknown" users are organic everywhere else, so they also get the inline "organic" overrides.
+        if (acquisitionType == null || acquisitionType.trim().isEmpty() || "unknown".equalsIgnoreCase(acquisitionType)) acquisitionType = "organic";
         try {
             org.json.JSONObject root = new org.json.JSONObject(rawJson);
             String targetKey = acquisitionType.toLowerCase().trim();

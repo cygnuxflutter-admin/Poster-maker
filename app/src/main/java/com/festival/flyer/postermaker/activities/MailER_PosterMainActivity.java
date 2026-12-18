@@ -335,8 +335,8 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
             }
         });
 
-        // Handle push notification launch click
-        handleNotificationIntent(getIntent());
+        // Handle push notification launch click (only once: not again when Home is recreated)
+        if (savedInstanceState == null) handleNotificationIntent(getIntent());
 
 
 
@@ -1383,9 +1383,8 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
 
     private void findByID() {
-
-        loadHomeAds();
-
+        // Home ads are loaded in onResume(), which always follows onCreate(); loading here too sent a second
+        // request for the same slot before the first one had arrived.
     }
 
 
@@ -1444,6 +1443,8 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         String adType = "banner";
 
         String homeAdId = "";
+        // Native requests must not use a banner unit, so banner_ad.ad_id and the banner fallbacks below are left out.
+        String homeNativeAdId = "";
 
 
 
@@ -1468,6 +1469,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
                         adType = homeObj.optString("ad_type", "banner");
 
                         homeAdId = homeObj.optString("ad_id", "");
+                        homeNativeAdId = homeAdId.trim();
 
                         if (homeObj.has("banner_ad")) {
 
@@ -1503,7 +1505,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
                     String rId = rc.getString("home_ad_id");
 
-                    if (!rId.trim().isEmpty()) homeAdId = rId.trim();
+                    if (!rId.trim().isEmpty()) homeAdId = homeNativeAdId = rId.trim();
 
                 }
 
@@ -1561,7 +1563,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
             if (ad_container_wrapper != null) ad_container_wrapper.setVisibility(View.VISIBLE);
 
-            loadNativeAd(native_banner_ad_container, this, shimmer_view_container);
+            loadNativeAd(native_banner_ad_container, this, shimmer_view_container, homeNativeAdId);
 
         } else {
 
@@ -1663,6 +1665,8 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
         super.onPause();
 
+        stopDraftCardAnim();
+
         sliderHandler.removeCallbacks(sliderRunnable);
 
         if (searchHintHandler != null && searchHintRunnable != null) {
@@ -1674,6 +1678,96 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
     }
 
 
+
+    private boolean isHomeVisible() {
+        return getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED);
+    }
+
+    private android.animation.AnimatorSet draftCardAnim;
+
+    /** Card slides in once when it appears; the arrow and thumbnail then move gently while Home is visible. */
+    private void animateDraftCard(View card, boolean appearing) {
+        stopDraftCardAnim();
+        long delay = 0L;
+        if (appearing) {
+            float shift = 24f * getResources().getDisplayMetrics().density;
+            card.setAlpha(0f);
+            card.setTranslationY(shift);
+            card.setScaleX(0.94f);
+            card.setScaleY(0.94f);
+            card.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                    .setStartDelay(150L).setDuration(450L)
+                    .setInterpolator(new android.view.animation.OvershootInterpolator(1.1f)).start();
+            delay = 700L;
+        }
+        View go = findViewById(R.id.img_draft_go);
+        View thumb = findViewById(R.id.img_continue_draft);
+        float nudge = 4f * getResources().getDisplayMetrics().density;
+        android.animation.ObjectAnimator arrow = android.animation.ObjectAnimator.ofFloat(go, View.TRANSLATION_X, 0f, nudge);
+        android.animation.ObjectAnimator thumbX = android.animation.ObjectAnimator.ofFloat(thumb, View.SCALE_X, 1f, 1.06f);
+        android.animation.ObjectAnimator thumbY = android.animation.ObjectAnimator.ofFloat(thumb, View.SCALE_Y, 1f, 1.06f);
+        for (android.animation.ObjectAnimator a : new android.animation.ObjectAnimator[]{arrow, thumbX, thumbY}) {
+            a.setDuration(a == arrow ? 650L : 1300L);
+            a.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+            a.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        }
+        draftCardAnim = new android.animation.AnimatorSet();
+        draftCardAnim.playTogether(arrow, thumbX, thumbY);
+        draftCardAnim.setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator());
+        draftCardAnim.setStartDelay(delay);
+        draftCardAnim.start();
+    }
+
+    private void stopDraftCardAnim() {
+        if (draftCardAnim != null) {
+            draftCardAnim.cancel();
+            draftCardAnim = null;
+        }
+    }
+
+    /** Offers the poster the user worked on last (saved or draft); closing the card hides it until there is a newer one. */
+    private void showContinueDraftCard() {
+        final View card = findViewById(R.id.card_continue_draft);
+        if (card == null) return;
+        com.festival.flyer.postermaker.utils.MailER_DesignStore.IO.execute(() -> {
+            final com.festival.flyer.postermaker.components.MailER_TemplateInfo draft =
+                    com.festival.flyer.postermaker.utils.MailER_DesignStore.latest(getApplicationContext());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                final MailER_PreferenceClass pref = new MailER_PreferenceClass(this);
+                if (draft == null || String.valueOf(draft.getTEMP_PATH()).equals(pref.getDataType("closed_draft_card", ""))) {
+                    stopDraftCardAnim();
+                    card.setVisibility(View.GONE);
+                    return;
+                }
+                // If the preview file is missing, the design's own background still shows which poster it is
+                String preview = draft.getTHUMB_URI();
+                if (preview == null || !new java.io.File(preview).exists()) preview = draft.getFRAME_NAME();
+                com.bumptech.glide.Glide.with(this).load(preview).into((ImageView) findViewById(R.id.img_continue_draft));
+                boolean appearing = card.getVisibility() != View.VISIBLE;
+                card.setVisibility(View.VISIBLE);
+                if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                    animateDraftCard(card, appearing);
+                }
+                card.setOnClickListener(v -> {
+                    if (MailER_NetworkUtils.isNetworkAvailable(this)) {
+                        MailER_PosterEditActivity.openDesign(this, draft.getTEMPLATE_ID());
+                    } else {
+                        android.widget.Toast.makeText(this, "Make sure you are connected to internet!!", android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                });
+                findViewById(R.id.btn_close_draft).setOnClickListener(v -> {
+                    pref.setDataType("closed_draft_card", String.valueOf(draft.getTEMP_PATH()));
+                    stopDraftCardAnim();
+                    card.animate().alpha(0f).scaleX(0.94f).scaleY(0.94f).setStartDelay(0L).setDuration(200L)
+                            .withEndAction(() -> {
+                                card.setVisibility(View.GONE);
+                                card.setAlpha(1f);
+                            }).start();
+                });
+            });
+        });
+    }
 
     @Override
 
@@ -1711,6 +1805,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         }
 
         updateNotificationBadge();
+        showContinueDraftCard();
 
         loadHomeAds();
 
@@ -2065,7 +2160,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
                         super.onPageSelected(position);
                         setCurrentIndicator(position);
                         sliderHandler.removeCallbacks(sliderRunnable);
-                        sliderHandler.postDelayed(sliderRunnable, 3500);
+                        if (isHomeVisible()) sliderHandler.postDelayed(sliderRunnable, 3500);
                     }
                 };
                 heroViewPager.registerOnPageChangeCallback(heroPageChangeCallback);
@@ -2074,7 +2169,7 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
                 sliderHandler.removeCallbacks(sliderRunnable);
 
-                sliderHandler.postDelayed(sliderRunnable, 3500);
+                if (isHomeVisible()) sliderHandler.postDelayed(sliderRunnable, 3500); // onResume() starts it otherwise
 
                 return true;
 
@@ -2449,6 +2544,9 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
 
     protected void onDestroy() {
         super.onDestroy();
+        sliderHandler.removeCallbacksAndMessages(null);
+        if (searchHintHandler != null) searchHintHandler.removeCallbacksAndMessages(null);
+        if (trendingHandler != null) trendingHandler.removeCallbacksAndMessages(null);
         try {
             MailER_LoadAds.destroyExistingBannerView(findViewById(R.id.rl_ad));
             MailER_LoadAds.destroyExistingBannerView(findViewById(R.id.CollapsibleContainer));
@@ -2497,9 +2595,11 @@ public class MailER_PosterMainActivity extends AppCompatActivity {
         if (intent == null || !intent.getBooleanExtra("is_from_notification", false)) {
             return;
         }
+        intent.removeExtra("is_from_notification"); // handled: a later recreation must not open the target again
 
         String campaignId = intent.getStringExtra("campaign_id");
-        if (campaignId != null && !campaignId.trim().isEmpty()) {
+        boolean alreadyTracked = intent.getBooleanExtra("notification_open_tracked", false);
+        if (!alreadyTracked && campaignId != null && !campaignId.trim().isEmpty()) {
             com.festival.flyer.postermaker.utils.MailER_NotificationHelper.trackNotificationEvent(this, campaignId, "OPENED");
         }
 

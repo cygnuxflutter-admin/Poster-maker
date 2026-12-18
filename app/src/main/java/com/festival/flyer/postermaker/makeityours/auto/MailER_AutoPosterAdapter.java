@@ -147,6 +147,12 @@ public class MailER_AutoPosterAdapter extends RecyclerView.Adapter<RecyclerView.
         return getItemViewType(position) == VIEW_TYPE_LOADER;
     }
 
+    /** Frees this list's native ads (the screen or page is gone, or the list is being replaced). */
+    public void destroyAds() {
+        cancelPendingBatch();
+        if (nativeAdUtil != null) nativeAdUtil.destroy();
+    }
+
     public void cancelPendingBatch() {
         isLoadingNextBatch = false;
         if (batchRunnable != null) {

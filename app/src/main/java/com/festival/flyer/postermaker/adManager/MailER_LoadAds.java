@@ -45,6 +45,20 @@ public class MailER_LoadAds {
         }
     }
 
+    private static boolean isClickBlocked(Activity activity) {
+        return MailER_AdClickProtectionManager.isFormatBlocked(activity, MailER_AnalyticsManager.FORMAT_BANNER);
+    }
+
+    /** Takes a banner off the screen and closes its slot (ad click protection). */
+    public static void removeBanner(AdView banner) {
+        android.view.ViewParent parent = banner.getParent();
+        banner.destroy();
+        if (parent instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) parent).removeView(banner);
+            hideParentBannerContainer((View) parent);
+        }
+    }
+
     public static boolean hasLoadedAdView(android.view.ViewGroup container) {
         if (container == null) return false;
         for (int i = 0; i < container.getChildCount(); i++) {
@@ -128,7 +142,9 @@ public class MailER_LoadAds {
     }
 
     public static void loadCollapsibleBanner(Activity activity, FrameLayout mainLayout, RelativeLayout relativeLayout, ShimmerFrameLayout shimmer_view_container, String customAdUnitId) {
-        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity)) {
+        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity) || isClickBlocked(activity)) {
+            destroyExistingBannerView(mainLayout);
+            if (mainLayout != null) mainLayout.removeAllViews();
             if (shimmer_view_container != null) {
                 shimmer_view_container.stopShimmer();
                 shimmer_view_container.setVisibility(android.view.View.GONE);
@@ -233,6 +249,7 @@ public class MailER_LoadAds {
 
             // Step 1: Add view to container FIRST
             mainLayout.addView(adView);
+            final boolean[] loadedOnce = {false};
 
             // Step 2: Set listener BEFORE loading ad
             adView.setAdListener(new AdListener() {
@@ -244,6 +261,11 @@ public class MailER_LoadAds {
                     Log.d("[ADS_LOG]", "🔴 Collapsible Banner Ad Failed to Load: " + loadAdError.getMessage());
                     Log.d("AdTracker", "Collapsible Banner (AdMob) Failed to Load! Error: " + loadAdError.getMessage());
 
+                    if (loadedOnce[0]) {
+                        // Auto-refresh failed: AdMob keeps showing the previous banner, so leave it on screen.
+                        Log.d("[ADS_LOG]", "Banner refresh failed; the current banner stays on screen.");
+                        return;
+                    }
                     // Clean up failed AdView so hasLoadedAdView doesn't falsely report loaded
                     destroyExistingBannerView(mainLayout);
                     if (mainLayout != null) {
@@ -280,6 +302,7 @@ public class MailER_LoadAds {
                 }
                 @Override
                 public void onAdLoaded() {
+                    loadedOnce[0] = true;
                     long durationMs = System.currentTimeMillis() - loadStartTime;
                     MailER_AnalyticsManager.getInstance().trackAdLoaded(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName, durationMs, false);
                     Log.d("[ADS_LOG]", "🟢 Collapsible Banner Ad Loaded & Displayed Successfully!");
@@ -307,6 +330,7 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(activity, MailER_AnalyticsManager.FORMAT_BANNER);
                     MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "collapsible_banner", screenName);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
@@ -406,7 +430,15 @@ public class MailER_LoadAds {
     }
 
     public static void loadAdmobBannerAd(Activity activity, RelativeLayout mainLayout, ShimmerFrameLayout shimmer_view_container, String customAdUnitId) {
-        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity)) {
+        loadAdmobBannerAd(activity, mainLayout, shimmer_view_container, customAdUnitId, null);
+    }
+
+    /** @param listener optional; told once whether a banner is showing or not (later banner refreshes are not reported). */
+    public static void loadAdmobBannerAd(Activity activity, RelativeLayout mainLayout, ShimmerFrameLayout shimmer_view_container, String customAdUnitId, MailER_NativeAdUtil.OnAdLoadListener listener) {
+        final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean(false);
+        if (new MailER_PreferenceClass(activity).getAdsStatus("bannerAdStatus") == 0 || !MailER_ConsentGate.canRequestAds(activity) || isClickBlocked(activity)) {
+            destroyExistingBannerView(mainLayout);
+            if (mainLayout != null) mainLayout.removeAllViews();
             if (shimmer_view_container != null) {
                 shimmer_view_container.stopShimmer();
                 shimmer_view_container.setVisibility(android.view.View.GONE);
@@ -415,6 +447,7 @@ public class MailER_LoadAds {
                 mainLayout.setVisibility(View.GONE);
             }
             hideParentBannerContainer(mainLayout);
+            report(listener, reported, false);
             return;
         }
         final String screenName = MailER_AnalyticsManager.getNormalizedScreenName(activity);
@@ -433,6 +466,7 @@ public class MailER_LoadAds {
                 mainLayout.setVisibility(View.GONE);
             }
             hideParentBannerContainer(mainLayout);
+            report(listener, reported, false);
             return;
         }
 
@@ -448,6 +482,7 @@ public class MailER_LoadAds {
                 mainLayout.setVisibility(View.VISIBLE);
             }
             showParentBannerContainer(mainLayout);
+            report(listener, reported, true);
             return;
         }
 
@@ -499,6 +534,7 @@ public class MailER_LoadAds {
                             RelativeLayout.LayoutParams.WRAP_CONTENT);
             bannerParameters.addRule(RelativeLayout.CENTER_HORIZONTAL);
             mainLayout.addView(adView, bannerParameters);
+            final boolean[] loadedOnce = {false};
 
             // Step 2: Set listener BEFORE load
             adView.setAdListener(new AdListener() {
@@ -509,6 +545,11 @@ public class MailER_LoadAds {
                     MailER_AnalyticsManager.getInstance().trackAdLoadFailed(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName, loadAdError, durationMs);
                     Log.d("[ADS_LOG]", "🔴 Banner Ad (AdMob) Failed to Load: " + loadAdError.getMessage());
 
+                    if (loadedOnce[0]) {
+                        // Auto-refresh failed: AdMob keeps showing the previous banner, so leave it on screen.
+                        Log.d("[ADS_LOG]", "Banner refresh failed; the current banner stays on screen.");
+                        return;
+                    }
                     // Clean up failed AdView so hasLoadedAdView doesn't falsely report loaded
                     destroyExistingBannerView(mainLayout);
                     if (mainLayout != null) {
@@ -536,9 +577,11 @@ public class MailER_LoadAds {
                         }
                         hideParentBannerContainer(mainLayout);
                     }
+                    report(listener, reported, false);
                 }
                 @Override
                 public void onAdLoaded() {
+                    loadedOnce[0] = true;
                     long durationMs = System.currentTimeMillis() - loadStartTime;
                     MailER_AnalyticsManager.getInstance().trackAdLoaded(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName, durationMs, false);
                     Log.d("[ADS_LOG]", "🟢 AdMob Banner Ad Loaded & Displayed Successfully!");
@@ -553,6 +596,7 @@ public class MailER_LoadAds {
                         mainLayout.setVisibility(View.VISIBLE);
                     }
                     showParentBannerContainer(mainLayout);
+                    report(listener, reported, true);
                 }
                 @Override
                 public void onAdImpression() {
@@ -563,6 +607,7 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(activity, MailER_AnalyticsManager.FORMAT_BANNER);
                     MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_BANNER, finalBannerId, "standard_banner", screenName);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
@@ -578,7 +623,7 @@ public class MailER_LoadAds {
                 Log.d("AdTracker", "Requesting Banner Ad (AdMob) with ID: " + bannerAdunitID);
                 adView.loadAd(adRequest);
             } catch (Exception e) {
-
+                report(listener, reported, false);
             }
         } else {
             boolean showShimmer = MailER_PreferenceClass.isBannerShimmerOnFail(activity);
@@ -604,7 +649,14 @@ public class MailER_LoadAds {
         }
     }
 
+    private static void report(MailER_NativeAdUtil.OnAdLoadListener listener, java.util.concurrent.atomic.AtomicBoolean reported, boolean loaded) {
+        if (listener == null || !reported.compareAndSet(false, true)) return;
+        if (loaded) listener.onAdLoaded();
+        else listener.onAdFailed();
+    }
+
     private static void loadADXBannerAd(Activity activity, RelativeLayout mainLayout) {
+        if (isClickBlocked(activity)) return;
         destroyExistingBannerView(mainLayout);
         mainLayout.removeAllViews();
         String AdxBannerAdunitID = new MailER_PreferenceClass(activity).getAdsId("AdxBannerAdunitID");
@@ -639,6 +691,7 @@ public class MailER_LoadAds {
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(activity, MailER_AnalyticsManager.FORMAT_BANNER);
                     MailER_AppOpenManager.notifyAdClicked();
                 }
                 @Override

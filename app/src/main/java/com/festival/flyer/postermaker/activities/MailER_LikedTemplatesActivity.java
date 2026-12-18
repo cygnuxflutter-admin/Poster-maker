@@ -63,7 +63,7 @@ public class MailER_LikedTemplatesActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_LikedTemplatesActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_LikedTemplatesActivity.this, () -> finish());
             }
         });
 

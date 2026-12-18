@@ -254,7 +254,7 @@ public class MailER_BackgroundSelectionActivity extends AppCompatActivity implem
 
 
 
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_BackgroundSelectionActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_BackgroundSelectionActivity.this, () -> finish());
 
 
 
@@ -1501,6 +1501,7 @@ public class MailER_BackgroundSelectionActivity extends AppCompatActivity implem
 
 
         intent.putExtra("bg_path", path);
+        intent.putExtra("premium_source", isRewarded);
 
 
 

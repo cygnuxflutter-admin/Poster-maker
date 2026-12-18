@@ -57,6 +57,7 @@ public class MailER_EffectController {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 ((MailER_PosterEditActivity) activity).setOverlayOpacity(progress);
+                if (fromUser) ((MailER_PosterEditActivity) activity).markDesignChanged();
             }
 
             @Override
@@ -69,6 +70,9 @@ public class MailER_EffectController {
 
             }
         });
-        btn_clear_effect.setOnClickListener(v -> effect_alpha_seekbar.setProgress(0));
+        btn_clear_effect.setOnClickListener(v -> {
+            effect_alpha_seekbar.setProgress(0);
+            ((MailER_PosterEditActivity) activity).markDesignChanged();
+        });
     }
 }

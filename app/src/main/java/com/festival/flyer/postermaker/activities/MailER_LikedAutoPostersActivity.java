@@ -34,7 +34,7 @@ public class MailER_LikedAutoPostersActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_LikedAutoPostersActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_LikedAutoPostersActivity.this, () -> finish());
             }
         });
 
@@ -48,8 +48,25 @@ public class MailER_LikedAutoPostersActivity extends AppCompatActivity {
         tvNoData = findViewById(R.id.tv_no_data);
         likeManager = new MailER_AutoPosterLikeManager(this);
 
-        rvLiked.setLayoutManager(new GridLayoutManager(this, 2));
+        GridLayoutManager glm = new GridLayoutManager(this, 2);
+        // Ad and loader rows take the full width, as in the other poster grids
+        glm.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int pos) {
+                if (adapter != null && (adapter.isNativeAdPosition(pos) || adapter.isLoaderPosition(pos))) return 2;
+                return 1;
+            }
+        });
+        rvLiked.setLayoutManager(glm);
     }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (adapter != null) adapter.destroyAds();
+    }
+
+    private String shownLiked = null; // liked list the current adapter shows
 
     @Override
     protected void onResume() {
@@ -66,6 +83,9 @@ public class MailER_LikedAutoPostersActivity extends AppCompatActivity {
             rvLiked.setVisibility(View.VISIBLE);
             tvNoData.setVisibility(View.GONE);
 
+            String key = likedStrings.toString();
+            if (adapter != null && key.equals(shownLiked)) return; // unchanged: keep the adapter and its loaded ads
+            shownLiked = key;
             JSONArray array = new JSONArray();
             for (String str : likedStrings) {
                 try {
@@ -75,6 +95,7 @@ public class MailER_LikedAutoPostersActivity extends AppCompatActivity {
                 }
             }
 
+            if (adapter != null) adapter.destroyAds();
             adapter = new MailER_AutoPosterAdapter(this, array, array.toString());
             rvLiked.setAdapter(adapter);
         }

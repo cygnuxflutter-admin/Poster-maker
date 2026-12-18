@@ -507,6 +507,8 @@ public class MailER_SplashScreen extends AppCompatActivity {
         splashHandler.postDelayed(() -> {
             if (!isFinishing() && !isDestroyed() && !hasNavigated) {
                 if (dialog != null && dialog.isShowing()) return;
+                // The ad blocker dialog decides itself when to continue; navigating behind it leaked its window.
+                if (com.festival.flyer.postermaker.utils.MailER_AdBlockerDetector.isDialogShowing()) return;
                 if (preferenceClass != null) {
                     int uAv = preferenceClass.getInt("UpdateAvailable", 0);
                     int fUp = preferenceClass.getInt("ForceUpdate", 0);
@@ -997,131 +999,29 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
 
     private void save_token(boolean update) {
-
-
-
-        boolean isSplashAppOpenEnabled = preferenceClass.getBoolean("splash_app_open_enabled", true)
-
-
-
-                && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
-
-
-
-                && (MailER_AppOpenManager.AppOpenAdShow == 1);
-
-
-
-        boolean isSplashBlockedByForceUpdate = false;
-        if (preferenceClass != null) {
-            int uAv = preferenceClass.getInt("UpdateAvailable", 0);
-            int fUp = preferenceClass.getInt("ForceUpdate", 0);
-            String fbVer = preferenceClass.getDataType("UpdateVersionName", "0");
-            isSplashBlockedByForceUpdate = (uAv == 1 && fUp == 1 && isVersionHigher(fbVer, BuildConfig.VERSION_NAME));
-        }
-
-        if (isSplashAppOpenEnabled && !hasNavigated && !isFinishing() && !isDestroyed() && !isSplashBlockedByForceUpdate) {
-
-            try { ((MyApplication) getApplicationContext()).appOpenManager.fetchAd(); } catch (Exception e) {}
-
-        }
-
-
-
-        boolean isSplashFallbackInterEnabled = preferenceClass.getBoolean("splash_fallback_interstitial_enabled", true)
-                && (preferenceClass.getInt("SplashFallbackInter", 1) == 1);
-
-        try {
-            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-            String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
-            if (masterJson != null && !masterJson.trim().isEmpty()) {
-                org.json.JSONObject root = new org.json.JSONObject(masterJson);
-                if (root.has("splash")) {
-                    org.json.JSONObject splashObj = root.getJSONObject("splash");
-                    if (splashObj.has("fallback_interstitial_ad")) {
-                        isSplashFallbackInterEnabled = splashObj.getJSONObject("fallback_interstitial_ad").optBoolean("enabled", true);
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
-
-        // Only preload Interstitial in splash if App Open is disabled.
-        // If App Open is enabled, we NEVER send a parallel Interstitial request (prevents wasted requests when App Open shows).
-        if (!isSplashAppOpenEnabled && isSplashFallbackInterEnabled && !hasNavigated && !isFinishing() && !isDestroyed() && !isSplashBlockedByForceUpdate) {
-            try { ((MyApplication) getApplicationContext()).getInterstitialAdManager().loadAd(); } catch (Exception ignored) {}
-        }
-
-
-
-
-
-
-
         isDataLoaded = true;
 
-
-
         if (update) {
-
-
-
             @SuppressLint("SimpleDateFormat")
-
-
-
             SimpleDateFormat simpleDateFormat = new SimpleDateFormat("dd/MM/yyyy hh:mm:ss");
-
-
-
             Calendar calender = Calendar.getInstance();
-
-
-
             String start_date = simpleDateFormat.format(calender.getTime());
-
-
-
             preferenceClass.setFirstDate(start_date);
-
-
-
         }
-
-
-
-
-
-
 
         if (preferenceClass.isFirstTimeLaunch()) {
-
-
-
             preferenceClass.setFirstTimeLaunch(false);
-
-
-
         }
 
-
-
-
-
-
-
         try {
-
-
-
             com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-
-
-
             applyAllRemoteConfig(rc);
-
-
-
         } catch (Exception ignored) {}
+
+        // Only preload Splash ads once Remote Config fetch/activation has finished so Paid/Organic flags are final.
+        if (isRemoteConfigFetchDone) {
+            prefetchSplashAppOpenIfAllowed();
+        }
 
 
 
@@ -2044,14 +1944,18 @@ public class MailER_SplashScreen extends AppCompatActivity {
     /**
      * Guarantees the splash always moves on, but never launches the next screen underneath an ad that is
      * still on screen (that buried the ad Activity and re-revealed it when the user pressed Back).
-     * While an ad is showing it re-checks every 2s; after ~60s in total it launches regardless.
+     * While an ad is showing it re-checks every 2s and leaves navigation to the ad's close callback.
      */
     private void scheduleAdTransitionWatchdog(Class<?> targetActivity, long delayMs, int recheck) {
         splashHandler.postDelayed(() -> {
             if (isFinishing() || isDestroyed()) return;
             boolean adOnScreen = com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.isShowingAd()
                     || com.festival.flyer.postermaker.adManager.MailER_InterstitialAdManager.isAdCurrentlyActive();
-            if (adOnScreen && recheck < 25) {
+            // While the ad is on screen (or the user tapped it and is in the Play Store/browser) the next screen is
+            // opened ONLY by the ad's close callback. The old 60s cap launched Onboarding underneath an ad the user
+            // had not closed yet. isShowingAd is released when the ad Activity is destroyed, so this cannot hang;
+            // the 30-minute cap is a last resort only.
+            if (adOnScreen && recheck < 900) {
                 scheduleAdTransitionWatchdog(targetActivity, 2000, recheck + 1);
                 return;
             }
@@ -2062,7 +1966,11 @@ public class MailER_SplashScreen extends AppCompatActivity {
 
     private void launchTargetScreen(Class<?> targetActivity) {
         if (isFinishing() || isDestroyed()) return;
-        Intent intent = new Intent(MailER_SplashScreen.this, targetActivity);
+        // Keep the notification's extras so Home can open the screen the notification points to
+        Intent intent = createForwardIntent(targetActivity);
+        if (intent.getBooleanExtra("is_from_notification", false)) {
+            intent.putExtra("notification_open_tracked", true); // "OPENED" was already logged here in the splash
+        }
         startActivity(intent);
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
@@ -3691,17 +3599,40 @@ public class MailER_SplashScreen extends AppCompatActivity {
     }
 
     private void prefetchSplashAppOpenIfAllowed() {
-        if (preferenceClass == null) return;
-        boolean isSplashAppOpen = preferenceClass.getBoolean("splash_app_open_enabled", true)
-                && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
-                && (com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.AppOpenAdShow == 1);
+        if (preferenceClass == null || hasNavigated || isFinishing() || isDestroyed()) return;
         int uAv = preferenceClass.getInt("UpdateAvailable", 0);
         int fUp = preferenceClass.getInt("ForceUpdate", 0);
         String fbVer = preferenceClass.getDataType("UpdateVersionName", "0");
         boolean isForceUpdateBlocked = (uAv == 1 && fUp == 1 && isVersionHigher(fbVer, BuildConfig.VERSION_NAME));
-        if (isSplashAppOpen && !hasNavigated && !isFinishing() && !isDestroyed() && !isForceUpdateBlocked) {
-            // fetchAd() itself skips the request when consent is missing or an ad is already loaded/loading.
+        if (isForceUpdateBlocked) return;
+
+        boolean isSplashAppOpen = preferenceClass.getBoolean("splash_app_open_enabled", true)
+                && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
+                && (com.festival.flyer.postermaker.adManager.MailER_AppOpenManager.AppOpenAdShow == 1);
+        boolean isSplashFallbackInterEnabled = preferenceClass.getBoolean("splash_fallback_interstitial_enabled", true)
+                && (preferenceClass.getInt("SplashFallbackInter", 1) == 1);
+
+        try {
+            org.json.JSONObject root = MailER_PreferenceClass.getMasterConfigRoot(FirebaseRemoteConfig.getInstance(), this);
+            if (root != null && root.has("splash")) {
+                org.json.JSONObject splashObj = root.optJSONObject("splash");
+                if (splashObj != null) {
+                    if (splashObj.has("app_open_ad")) {
+                        isSplashAppOpen = splashObj.getJSONObject("app_open_ad").optBoolean("enabled", isSplashAppOpen);
+                    }
+                    if (splashObj.has("fallback_interstitial_ad")) {
+                        isSplashFallbackInterEnabled = splashObj.getJSONObject("fallback_interstitial_ad").optBoolean("enabled", isSplashFallbackInterEnabled);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+
+        if (isSplashAppOpen) {
+            // fetchAd() itself skips the request when consent is missing, click-blocked, or already loaded/loading.
             try { ((com.festival.flyer.postermaker.MyApplication) getApplicationContext()).appOpenManager.fetchAd(); } catch (Exception ignored) {}
+        } else if (isSplashFallbackInterEnabled) {
+            // Only preload fallback Interstitial on Splash when Splash App Open is disabled in active Paid/Organic config.
+            try { ((com.festival.flyer.postermaker.MyApplication) getApplicationContext()).getInterstitialAdManager().loadAd(); } catch (Exception ignored) {}
         }
     }
 
@@ -7945,6 +7876,9 @@ public class MailER_SplashScreen extends AppCompatActivity {
                     }
                 }
             }
+
+            // Ad click protection, full-screen gap, App Open limits, back-press toggle (cached per Paid/Organic segment)
+            com.festival.flyer.postermaker.adManager.MailER_AdPacing.cacheRules(this, root);
 
             // 9. Interstitial (Global Counter & Time-Based Frequency Capping)
             org.json.JSONObject interObj = null;

@@ -145,7 +145,7 @@ public class MailER_TemplateSelectionActivity extends AppCompatActivity implemen
 
             public void handleOnBackPressed() {
 
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_TemplateSelectionActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_TemplateSelectionActivity.this, () -> finish());
 
             }
 

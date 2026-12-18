@@ -85,7 +85,7 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_CustomCategoryActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_CustomCategoryActivity.this, () -> finish());
             }
         });
 
@@ -183,6 +183,10 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
         }
         globalSelectionListener = null;
         allCategoriesData = null;
+        for (MailER_AutoPosterAdapter a : pageAdapterMap.values()) {
+            if (a != null) a.destroyAds();
+        }
+        pageAdapterMap.clear();
     }
 
     private void loadBannerAd() {
@@ -219,10 +223,18 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
     }
 
     private void filterAllVisiblePages() {
+        int current = viewPager != null ? viewPager.getCurrentItem() : -1;
         for (Map.Entry<Integer, RecyclerView> entry : pageRecyclerViewMap.entrySet()) {
             int pos = entry.getKey();
             RecyclerView rv = entry.getValue();
-            displayPostersOnPage(pos, rv);
+            if (pos == current) {
+                displayPostersOnPage(pos, rv);
+            } else {
+                // Off-screen pages are filled again when the user opens them, so no ads load for pages nobody sees
+                MailER_AutoPosterAdapter old = pageAdapterMap.remove(pos);
+                if (old != null) old.destroyAds();
+                if (rv != null) rv.setAdapter(null);
+            }
         }
     }
 
@@ -241,7 +253,8 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
                 }
             }
             MailER_AutoPosterAdapter adapter = new MailER_AutoPosterAdapter(this, filtered, rawData);
-            pageAdapterMap.put(position, adapter);
+            MailER_AutoPosterAdapter old = pageAdapterMap.put(position, adapter);
+            if (old != null) old.destroyAds();
             rv.setAdapter(adapter);
         } catch (Exception e) {
             e.printStackTrace();
@@ -382,9 +395,11 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
 
             pageRecyclerViewMap.put(position, rv);
 
-            if (categoryPostersMap.containsKey(position)) {
+            if (position != viewPager.getCurrentItem()) {
+                // Neighbouring page: filled when the user swipes to it, so its grid ads are not requested off-screen
+            } else if (categoryPostersMap.containsKey(position)) {
                 displayPostersOnPage(position, rv);
-            } else if (position == viewPager.getCurrentItem()) {
+            } else {
                 fetchPostersForCategory(position);
             }
 
@@ -397,7 +412,7 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
             pageRecyclerViewMap.remove(position);
             MailER_AutoPosterAdapter removed = pageAdapterMap.remove(position);
             if (removed != null) {
-                removed.cancelPendingBatch();
+                removed.destroyAds();
             }
             container.removeView((View) object);
         }
@@ -475,7 +490,8 @@ public class MailER_CustomCategoryActivity extends AppCompatActivity {
 
         if (categoryPostersMap.containsKey(categoryIndex)) {
             RecyclerView rv = pageRecyclerViewMap.get(categoryIndex);
-            if (rv != null) {
+            // A page already showing its posters keeps its adapter (and its loaded ads)
+            if (rv != null && (pageAdapterMap.get(categoryIndex) == null || rv.getAdapter() == null)) {
                 displayPostersOnPage(categoryIndex, rv);
             }
             dismissMaterialDialog();

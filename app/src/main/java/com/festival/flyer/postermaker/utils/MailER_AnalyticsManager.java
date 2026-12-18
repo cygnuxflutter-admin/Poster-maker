@@ -387,6 +387,26 @@ public class MailER_AnalyticsManager {
         }
     }
 
+    /** Too many ad clicks: ads are now blocked for this format, or for all formats (scope "global"). */
+    public void trackAdClickProtection(@Nullable Context context, @NonNull String scope, @NonNull String format, int clicksHour, int clicksDay, double blockDurationHours, @NonNull String userType) {
+        try {
+            FirebaseAnalytics fa = getAnalytics(context);
+            if (fa == null) return;
+
+            Bundle bundle = new Bundle();
+            bundle.putString("scope", scope);
+            bundle.putString(PARAM_AD_FORMAT, format);
+            bundle.putInt("clicks_hour", clicksHour);
+            bundle.putInt("clicks_day", clicksDay);
+            bundle.putDouble("block_duration_hours", blockDurationHours);
+            bundle.putString("user_type", userType);
+
+            fa.logEvent("ad_click_protection_triggered", bundle);
+        } catch (Exception e) {
+            Log.e(TAG, "trackAdClickProtection error: " + e.getMessage());
+        }
+    }
+
     /**
      * Track full-screen ad dismissed/closed by user.
      */
@@ -477,17 +497,60 @@ public class MailER_AnalyticsManager {
     // 3. AD REVENUE (ILRD / PAID EVENT) TRACKING
     // ==========================================
 
+    /** The app logs ad_impression with value from OnPaidEventListener (existing behaviour, the default). */
+    public static final String REVENUE_MODE_MANUAL = "manual";
+    /** The AdMob SDK reports impressions and revenue to Firebase (AdMob linked to Firebase); the app logs none. */
+    public static final String REVENUE_MODE_ADMOB_SDK = "admob_sdk";
+
+    /**
+     * Who sends ad_impression / revenue to Firebase, from the active (Paid or Organic) Remote Config JSON:
+     * {"ad_revenue_tracking": {"mode": "manual" | "admob_sdk"}} or {"ad_revenue_tracking_mode": "..."}.
+     * Missing or unknown values keep "manual", so older configs behave exactly as before.
+     */
+    public static String revenueTrackingMode(@Nullable org.json.JSONObject root) {
+        if (root == null) return REVENUE_MODE_MANUAL;
+        String mode = null;
+        org.json.JSONObject obj = root.optJSONObject("ad_revenue_tracking");
+        if (obj != null) mode = obj.optString("mode", null);
+        if (mode == null) mode = root.optString("ad_revenue_tracking_mode", null);
+        if (mode == null) return REVENUE_MODE_MANUAL;
+        String m = mode.trim().toLowerCase(Locale.US).replace('-', '_').replace(' ', '_');
+        if (m.equals("admob_sdk") || m.equals("admob") || m.equals("sdk") || m.equals("automatic") || m.equals("auto")) {
+            return REVENUE_MODE_ADMOB_SDK;
+        }
+        return REVENUE_MODE_MANUAL;
+    }
+
+    /** Read on every paid event, so a Remote Config or Paid/Organic change applies to the next impression. */
+    public static String getRevenueTrackingMode(@Nullable Context context) {
+        if (context == null) return REVENUE_MODE_MANUAL;
+        try {
+            return revenueTrackingMode(MailER_PreferenceClass.getMasterConfigRoot(
+                    com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance(), context.getApplicationContext()));
+        } catch (Exception e) {
+            return REVENUE_MODE_MANUAL;
+        }
+    }
+
     /**
      * Track Google Mobile Ads SDK OnPaidEventListener data directly into Firebase Analytics.
      * Uses standard Firebase ad revenue conventions.
      */
     public void trackAdRevenue(@Nullable Context context, @NonNull String format, @Nullable String adUnitId, @NonNull String placement, @Nullable String screenName, @NonNull AdValue adValue) {
         try {
-            FirebaseAnalytics fa = getAnalytics(context);
-            if (fa == null) return;
-
             double valueStandard = adValue.getValueMicros() / 1000000.0;
             String currency = adValue.getCurrencyCode();
+
+            // "admob_sdk": the Google Mobile Ads SDK already sends ad_impression (with revenue) to Firebase through
+            // the AdMob <-> Firebase link, so the app must not send its own copy (that would count every impression twice).
+            if (REVENUE_MODE_ADMOB_SDK.equals(getRevenueTrackingMode(context))) {
+                Log.d(TAG, String.format(Locale.US, "💰 AdRevenue (ILRD): format=%s, placement=%s, value=%.6f %s (mode=admob_sdk: reported by the AdMob SDK, not sent by the app)",
+                        format, placement, valueStandard, currency));
+                return;
+            }
+
+            FirebaseAnalytics fa = getAnalytics(context);
+            if (fa == null) return;
 
             Bundle params = new Bundle();
             params.putString(FirebaseAnalytics.Param.AD_PLATFORM, "AdMob");

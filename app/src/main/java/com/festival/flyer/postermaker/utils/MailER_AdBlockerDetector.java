@@ -261,6 +261,10 @@ public class MailER_AdBlockerDetector {
         });
     }
 
+    public static boolean isDialogShowing() {
+        return activeDialog != null && activeDialog.isShowing();
+    }
+
     public static void dismissDialog() {
         mainHandler.post(() -> {
             try {

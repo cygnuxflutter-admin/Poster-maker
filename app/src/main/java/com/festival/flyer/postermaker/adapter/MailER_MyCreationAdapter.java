@@ -44,6 +44,19 @@ public class MailER_MyCreationAdapter extends RecyclerView.Adapter<MailER_MyCrea
         this.myCreationListener = myCreationListener;
     }
 
+    private java.util.Map<String, Integer> designOfImage = new java.util.HashMap<>();
+    private EditListener editListener;
+
+    public interface EditListener {
+        void onEdit(int designId);
+    }
+
+    /** @param designOfImage poster file name to the id of its editable design */
+    public void setEditableDesigns(java.util.Map<String, Integer> designOfImage, EditListener listener) {
+        this.designOfImage = designOfImage;
+        this.editListener = listener;
+    }
+
     private void add(String path) {
         itemList.add(path);
     }
@@ -66,6 +79,12 @@ public class MailER_MyCreationAdapter extends RecyclerView.Adapter<MailER_MyCrea
         holder.imageView.invalidate();
 
         holder.btn_share.setVisibility(View.VISIBLE);
+
+        final Integer designId = designOfImage.get(new File(itemList.get(position)).getName());
+        holder.btn_edit.setVisibility(designId != null && editListener != null ? View.VISIBLE : View.GONE);
+        holder.btn_edit.setOnClickListener(v -> {
+            if (designId != null && editListener != null) editListener.onEdit(designId);
+        });
 
         loadImage(holder.imageView, itemList.get(position));
 
@@ -171,13 +190,14 @@ public class MailER_MyCreationAdapter extends RecyclerView.Adapter<MailER_MyCrea
     static class MyViewHolder extends RecyclerView.ViewHolder {
 
         private final ImageView imageView;
-        private final ImageView btn_del, btn_share;
+        private final ImageView btn_del, btn_share, btn_edit;
 
         public MyViewHolder(View v) {
             super(v);
             imageView = itemView.findViewById(R.id.kenBurnsView);
             btn_del = itemView.findViewById(R.id.btn_del);
             btn_share = itemView.findViewById(R.id.btn_share);
+            btn_edit = itemView.findViewById(R.id.btn_edit);
         }
     }
 }

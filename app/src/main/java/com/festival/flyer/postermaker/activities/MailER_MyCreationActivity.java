@@ -19,6 +19,9 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.facebook.shimmer.ShimmerFrameLayout;
 import com.festival.flyer.postermaker.R;
 import com.festival.flyer.postermaker.adapter.MailER_MyCreationAdapter;
+import com.festival.flyer.postermaker.adapter.MailER_MyDesignAdapter;
+import com.festival.flyer.postermaker.components.MailER_TemplateInfo;
+import com.festival.flyer.postermaker.utils.MailER_DesignStore;
 import com.festival.flyer.postermaker.utils.MailER_NetworkUtils;
 import com.festival.flyer.postermaker.utils.MailER_PreferenceClass;
 import com.festival.flyer.postermaker.utils.MailER_SignatureFileUtils;
@@ -30,6 +33,8 @@ public class MailER_MyCreationActivity extends AppCompatActivity {
     private RecyclerView recyclerView;
     private TextView txtEmptyMsg;
     private MailER_MyCreationAdapter myCreationAdapter;
+    private TextView tabPosters, tabEditDesigns;
+    private boolean showDesigns = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -39,7 +44,7 @@ public class MailER_MyCreationActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_MyCreationActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_MyCreationActivity.this, () -> finish());
             }
         });
 
@@ -69,7 +74,16 @@ public class MailER_MyCreationActivity extends AppCompatActivity {
 
         findViewById(R.id.ic_back).setOnClickListener(v -> getOnBackPressedDispatcher().onBackPressed());
 
-        setTemplateAdapter();
+        // The bottom bar was shown here but never wired, so its tabs did nothing. My Creations is not
+        // one of the tabs, so none is highlighted (0).
+        MailER_BottomNavHelper.setupBottomNav(this, 0);
+
+        tabPosters = findViewById(R.id.tab_posters);
+        tabEditDesigns = findViewById(R.id.tab_edit_designs);
+        showDesigns = savedInstanceState != null && savedInstanceState.getBoolean("show_designs", false);
+        tabPosters.setOnClickListener(v -> selectTab(false));
+        tabEditDesigns.setOnClickListener(v -> selectTab(true));
+        // The list itself is filled in onResume
     }
 
     private void findByID() {
@@ -125,7 +139,36 @@ public class MailER_MyCreationActivity extends AppCompatActivity {
         }
     }
 
+    private void selectTab(boolean designs) {
+        showDesigns = designs;
+        setTemplateAdapter();
+    }
+
+    @Override
+    protected void onSaveInstanceState(@androidx.annotation.NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("show_designs", showDesigns);
+    }
+
+    private void styleTab(TextView tab, boolean selected) {
+        tab.setBackgroundResource(selected ? R.drawable.spawner_bg_tab_selected : R.drawable.spawner_bg_tab_normal);
+        tab.setTextColor(selected ? android.graphics.Color.WHITE : android.graphics.Color.parseColor("#381079"));
+        tab.setSelected(selected);
+    }
+
+    /** Opening a design needs the internet, as everywhere else, so the rewarded ad can be shown when the free time is over. */
+    private void openDesign(int rowId) {
+        if (MailER_NetworkUtils.isNetworkAvailable(this)) {
+            MailER_PosterEditActivity.openDesign(this, rowId);
+        } else {
+            android.widget.Toast.makeText(this, "Make sure you are connected to internet!!", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void setTemplateAdapter() {
+        styleTab(tabPosters, !showDesigns);
+        styleTab(tabEditDesigns, showDesigns);
+        txtEmptyMsg.setText(showDesigns ? R.string.no_saved_design : R.string.no_saved_poster);
         RecyclerView.LayoutManager mLayoutManager = new LinearLayoutManager(this);
         recyclerView.setLayoutManager(mLayoutManager);
         recyclerView.setLayoutManager(new GridLayoutManager(this, 2));
@@ -137,23 +180,40 @@ public class MailER_MyCreationActivity extends AppCompatActivity {
         int cellWidth = (int) (screenWidth - (42 * screenDensity)) / 2;
         int cellHeight = (700 * cellWidth) / 507;
 
-        myCreationAdapter = new MailER_MyCreationAdapter(this, new MailER_SignatureFileUtils(getApplicationContext()).getFilePaths(), cellWidth, cellHeight, () -> txtEmptyMsg.setVisibility(View.VISIBLE));
-        recyclerView.setAdapter(myCreationAdapter);
+        java.util.ArrayList<MailER_TemplateInfo> designs = MailER_DesignStore.listAll(this);
+        RecyclerView.Adapter<?> adapter;
+        if (showDesigns) {
+            adapter = new MailER_MyDesignAdapter(this, designs, cellWidth, cellHeight, new MailER_MyDesignAdapter.MyDesignClickListener() {
+                @Override
+                public void onPostClick(int rowId, int position) {
+                    openDesign(rowId);
+                }
 
-        if (myCreationAdapter.getItemCount() > 0) {
-            txtEmptyMsg.setVisibility(View.GONE);
+                @Override
+                public void onEmptyAdapter() {
+                    txtEmptyMsg.setVisibility(View.VISIBLE);
+                }
+            });
         } else {
-            txtEmptyMsg.setVisibility(View.VISIBLE);
+            // Posters whose editable design still exists get an Edit button
+            java.util.HashMap<String, Integer> designOfImage = new java.util.HashMap<>();
+            for (MailER_TemplateInfo row : designs) {
+                if (!MailER_DesignStore.TYPE_SAVED.equals(row.getTYPE())) continue;
+                for (String image : MailER_DesignStore.Meta.parse(row.getSEEK_VALUE()).images) {
+                    designOfImage.put(image, row.getTEMPLATE_ID());
+                }
+            }
+            myCreationAdapter = new MailER_MyCreationAdapter(this, new MailER_SignatureFileUtils(getApplicationContext()).getFilePaths(), cellWidth, cellHeight, () -> txtEmptyMsg.setVisibility(View.VISIBLE));
+            myCreationAdapter.setEditableDesigns(designOfImage, this::openDesign);
+            adapter = myCreationAdapter;
         }
+        recyclerView.setAdapter(adapter);
+        txtEmptyMsg.setVisibility(adapter.getItemCount() > 0 ? View.GONE : View.VISIBLE);
     }
-
-
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (myCreationAdapter != null) {
-            setTemplateAdapter();
-        }
+        setTemplateAdapter();
     }
 }

@@ -153,6 +153,22 @@
                     </LinearLayout>
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/btn_save_draft"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/_32sdp"
+                    android:layout_marginStart="@dimen/_12sdp"
+                    android:layout_marginEnd="@dimen/_12sdp"
+                    android:layout_marginBottom="@dimen/_14sdp"
+                    android:background="@drawable/spawner_btn_rounded_text_bg"
+                    android:fontFamily="@font/spawner_visbyroundcf_bold"
+                    android:gravity="center"
+                    android:text="@string/save_draft_exit"
+                    android:textColor="@color/white"
+                    android:textSize="@dimen/_12ssp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
             </LinearLayout>
 
         </androidx.core.widget.NestedScrollView>

@@ -899,6 +899,7 @@ public class MailER_AutoPosterEditActivity extends AppCompatActivity {
         protected void onPostExecute(String path) {
             if (path != null) {
                 isPosterSaved = true;
+                if (isFinishing() || isDestroyed()) return; // the user left while saving: no dialog, no Share screen
                 if (isDownload) {
                     com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_AutoPosterEditActivity.this, () -> {
                         Intent intent = new Intent(MailER_AutoPosterEditActivity.this, MailER_ShareActivity.class);

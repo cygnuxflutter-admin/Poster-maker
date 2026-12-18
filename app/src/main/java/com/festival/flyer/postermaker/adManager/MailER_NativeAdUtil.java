@@ -42,6 +42,7 @@ public class MailER_NativeAdUtil {
     private final MailER_PreferenceClass preferenceClass;
     private final int width;
     private final int height;
+    /** Not used any more (always null); kept so older callers still compile. */
     public static ShimmerFrameLayout shimmerFrameLayout;
     public ShimmerFrameLayout mInstanceShimmer;
     private NativeAd nativeAd;
@@ -74,6 +75,11 @@ public class MailER_NativeAdUtil {
         Log.d("[ADS_LOG]", "♻️ Parked unused NativeAd for next visible screen (protects Show Rate).");
     }
 
+    /** True when an ad arrived while its screen was not visible and is waiting to be shown. */
+    public static synchronized boolean hasUnusedNativeAd() {
+        return sUnusedNativeAd != null;
+    }
+
     private static synchronized NativeAd consumeUnusedNativeAd(String adUnitId) {
         if (sUnusedNativeAd == null) return null;
         long ageMs = System.currentTimeMillis() - sUnusedNativeAdTime;
@@ -104,12 +110,31 @@ public class MailER_NativeAdUtil {
         return true;
     }
 
+    /**
+     * True while the screen that asked for the ad still exists. A screen that is only in the background (Gallery,
+     * Share, another app) still gets its ad: the native impression is counted once the user sees it, and the
+     * slot no longer stays a shimmer because the parked ad was never handed back to it.
+     */
     private boolean isTargetScreenVisible() {
-        if (!isContextAlive()) return false;
-        if (context instanceof Activity) {
-            return MyApplication.isActivityInForegroundOrUnderAd((Activity) context);
-        }
-        return true;
+        return isContextAlive();
+    }
+
+    private final java.util.HashMap<Integer, Integer> gridRetries = new java.util.HashMap<>();
+    private static final int MAX_GRID_RETRIES = 3;
+
+    /** A grid slot that was skipped only because another grid ad was loading gets a few later tries while still on screen. */
+    private void scheduleGridRetry(final RelativeLayout container, final int position, final String customAdUnitId, final OnAdLoadListener listener) {
+        if (failedPositions.contains(position) || loadingPositions.contains(position)) return;
+        Integer done = gridRetries.get(position);
+        int tries = done == null ? 0 : done;
+        if (tries >= MAX_GRID_RETRIES) return;
+        gridRetries.put(position, tries + 1);
+        container.postDelayed(() -> {
+            Object tag = container.getTag(R.id.native_banner_ad_container);
+            if (!isContextAlive() || !container.isAttachedToWindow() || tag == null || !tag.equals(position)
+                    || hasLoadedNativeAdView(container)) return;
+            fillAdmobNativeAd(container, position, customAdUnitId, listener);
+        }, 2000L * (tries + 1));
     }
 
     private boolean isGridRequestAllowed(int position) {
@@ -126,12 +151,16 @@ public class MailER_NativeAdUtil {
         return true;
     }
 
+    private boolean isClickBlocked() {
+        return MailER_AdClickProtectionManager.isFormatBlocked(context, MailER_AnalyticsManager.FORMAT_NATIVE);
+    }
+
     public boolean canAttemptGridLoad(int position) {
-        return hasCachedAd(position) || isGridRequestAllowed(position);
+        return !isClickBlocked() && (hasCachedAd(position) || isGridRequestAllowed(position));
     }
 
     public boolean hasCachedAd(int position) {
-        return nativeAdCache.containsKey(position) && nativeAdViewCache.containsKey(position);
+        return nativeAdCache.containsKey(position) && nativeAdViewCache.containsKey(position) && !isClickBlocked();
     }
 
     public boolean isPositionFailed(int position) {
@@ -153,6 +182,18 @@ public class MailER_NativeAdUtil {
             }
         }
         return false;
+    }
+
+    /** A dialog's ad is destroyed when the dialog closes; the dialog asks for a new one each time it is shown. */
+    private static void destroyWhenDialogCloses(final ViewGroup container) {
+        if (container == null || container.getTag(R.id.shimmer_view_container) != null) return;
+        container.setTag(R.id.shimmer_view_container, Boolean.TRUE);
+        container.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(@NonNull View v) {}
+            @Override public void onViewDetachedFromWindow(@NonNull View v) {
+                destroyNativeAd(container);
+            }
+        });
     }
 
     public static void destroyNativeAd(ViewGroup container) {
@@ -311,10 +352,11 @@ public class MailER_NativeAdUtil {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
         }
-        shimmerFrameLayout = shimmer_view_container;
+        // per-request shimmer only (mInstanceShimmer); a shared static one let one screen hide another screen's shimmer
         if (nativeAdContainer != null) {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
+        destroyWhenDialogCloses(nativeAdContainer);
         MailER_NativeAdUtil nativeAdUtil = new MailER_NativeAdUtil(context);
         nativeAdUtil.isDialogAd = true;
         nativeAdUtil.mInstanceShimmer = shimmer_view_container;
@@ -347,7 +389,7 @@ public class MailER_NativeAdUtil {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
         }
-        shimmerFrameLayout = shimmer_view_container;
+        // per-request shimmer only (mInstanceShimmer); a shared static one let one screen hide another screen's shimmer
         if (nativeAdContainer != null) {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
@@ -382,7 +424,7 @@ public class MailER_NativeAdUtil {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
         }
-        shimmerFrameLayout = shimmer_view_container;
+        // per-request shimmer only (mInstanceShimmer); a shared static one let one screen hide another screen's shimmer
         if (nativeAdContainer != null) {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
@@ -418,7 +460,7 @@ public class MailER_NativeAdUtil {
             shimmer_view_container.setVisibility(View.VISIBLE);
             shimmer_view_container.startShimmer();
         }
-        shimmerFrameLayout = shimmer_view_container;
+        // per-request shimmer only (mInstanceShimmer); a shared static one let one screen hide another screen's shimmer
         if (nativeAdContainer != null) {
             nativeAdContainer.setVisibility(View.VISIBLE);
         }
@@ -441,7 +483,7 @@ public class MailER_NativeAdUtil {
             if (listener != null) listener.onAdFailed();
             return;
         }
-        if (!MailER_ConsentGate.canRequestAds(context)) {
+        if (!MailER_ConsentGate.canRequestAds(context) || isClickBlocked()) {
             collapseWithoutRequest(nativeAdContainer, listener);
             return;
         }
@@ -615,6 +657,7 @@ public class MailER_NativeAdUtil {
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_NATIVE);
                 MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "compact_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
@@ -708,7 +751,7 @@ public class MailER_NativeAdUtil {
             if (listener != null) listener.onAdFailed();
             return;
         }
-        if (!MailER_ConsentGate.canRequestAds(context)) {
+        if (!MailER_ConsentGate.canRequestAds(context) || isClickBlocked()) {
             collapseWithoutRequest(nativeAdContainer, listener);
             return;
         }
@@ -882,6 +925,7 @@ public class MailER_NativeAdUtil {
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_NATIVE);
                 MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, "medium_native", screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
@@ -1001,6 +1045,11 @@ public class MailER_NativeAdUtil {
         final String screenName = (context instanceof Activity) ? MailER_AnalyticsManager.getNormalizedScreenName((Activity) context) : "native_screen";
         final String placement = (position == -1) ? "dialog_native" : "grid_native";
 
+        if (isClickBlocked()) { // before the cache: a cached ad must not be shown either
+            collapseWithoutRequest(nativeAdContainer, listener);
+            return;
+        }
+
         if (position != -1) {
             nativeAdContainer.setTag(R.id.native_banner_ad_container, position);
         }
@@ -1042,6 +1091,7 @@ public class MailER_NativeAdUtil {
             if (!isGridRequestAllowed(position)) {
                 Log.d("AdTracker", "Grid ad request paced/throttled. Skipping position " + position);
                 handleGridFailSilently(nativeAdContainer, listener);
+                scheduleGridRetry(nativeAdContainer, position, customAdUnitId, listener);
                 return;
             }
             sIsGridAdLoading = true;
@@ -1263,6 +1313,7 @@ public class MailER_NativeAdUtil {
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_NATIVE);
                 MailER_AnalyticsManager.getInstance().trackAdClicked(context, MailER_AnalyticsManager.FORMAT_NATIVE, finalNativeId, placement, screenName);
                 MailER_AppOpenManager.notifyAdClicked();
             }
@@ -1288,6 +1339,10 @@ public class MailER_NativeAdUtil {
     }
 
     public void fillAdXNativeAd(final RelativeLayout nativeAdContainer) {
+        if (isClickBlocked()) {
+            collapseWithoutRequest(nativeAdContainer, null);
+            return;
+        }
 
         String adxNativeId = preferenceClass.getAdsId("AdxNativeUnitID");
         adxNativeId = MailER_PreferenceClass.getSafeAdUnitId(adxNativeId, "native");
@@ -1339,6 +1394,7 @@ public class MailER_NativeAdUtil {
             @Override
             public void onAdClicked() {
                 super.onAdClicked();
+                MailER_AdClickProtectionManager.recordAdClick(context, MailER_AnalyticsManager.FORMAT_NATIVE);
                 MailER_AppOpenManager.notifyAdClicked();
             }
             @Override

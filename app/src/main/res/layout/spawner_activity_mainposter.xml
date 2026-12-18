@@ -557,6 +557,71 @@
 
                     </LinearLayout>
 
+                    <!-- Unfinished poster (shown only while there is a draft) -->
+                    <LinearLayout
+                        android:id="@+id/card_continue_draft"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginHorizontal="@dimen/_14sdp"
+                        android:layout_marginTop="@dimen/_12sdp"
+                        android:background="@drawable/spawner_bg_continue_draft"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal"
+                        android:padding="@dimen/_8sdp"
+                        android:visibility="gone">
+
+                        <ImageView
+                            android:id="@+id/img_continue_draft"
+                            android:layout_width="@dimen/_40sdp"
+                            android:layout_height="@dimen/_40sdp"
+                            android:background="@drawable/spawner_bg_draft_thumb"
+                            android:clipToOutline="true"
+                            android:importantForAccessibility="no"
+                            android:scaleType="centerCrop" />
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginHorizontal="@dimen/_10sdp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/spawner_visbyroundcf_bold"
+                                android:text="@string/continue_draft_title"
+                                android:textColor="#381079"
+                                android:textSize="@dimen/_12ssp" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:fontFamily="@font/spawner_visbyroundcf_medium"
+                                android:text="@string/continue_draft_text"
+                                android:textColor="#5F5775"
+                                android:textSize="@dimen/_10ssp" />
+                        </LinearLayout>
+
+                        <ImageView
+                            android:id="@+id/img_draft_go"
+                            android:layout_width="@dimen/_28sdp"
+                            android:layout_height="@dimen/_28sdp"
+                            android:background="@drawable/spawner_bg_draft_go"
+                            android:importantForAccessibility="no"
+                            android:padding="@dimen/_6sdp"
+                            android:src="@drawable/spawner_ic_arrow_small" />
+
+                        <ImageView
+                            android:id="@+id/btn_close_draft"
+                            android:layout_width="@dimen/_36sdp"
+                            android:layout_height="@dimen/_36sdp"
+                            android:background="?attr/selectableItemBackgroundBorderless"
+                            android:contentDescription="@string/close"
+                            android:padding="@dimen/_10sdp"
+                            android:src="@drawable/spawner_ic_close_small" />
+                    </LinearLayout>
+
                     <!-- ==================== SECTION 4: PREMIUM 2x2 FEATURE GRID ==================== -->
                     <LinearLayout
                         android:id="@+id/layView"
@@ -1088,12 +1153,15 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_above="@+id/bottom_nav_bar"
+                        android:background="#E2E8F0"
+                        android:paddingBottom="4dp"
                         android:visibility="gone">
 
                         <RelativeLayout
                             android:id="@+id/rl_native_ad"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:background="#FFFFFF"
                             android:visibility="gone">
                             
                             <View
@@ -1171,6 +1239,7 @@
                             android:id="@+id/rl_collapsible"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
+                            android:background="#FFFFFF"
                             android:visibility="gone">
 
                             <FrameLayout

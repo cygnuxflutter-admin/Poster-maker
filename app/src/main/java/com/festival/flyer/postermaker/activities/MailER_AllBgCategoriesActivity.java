@@ -44,7 +44,7 @@ public class MailER_AllBgCategoriesActivity extends AppCompatActivity {
             @Override
             public void handleOnBackPressed() {
                 com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenBack(MailER_AllBgCategoriesActivity.this, "all_bg_categories", "home_screen");
-                com.festival.flyer.postermaker.MyApplication.showInterstitialAd(MailER_AllBgCategoriesActivity.this, () -> finish());
+                com.festival.flyer.postermaker.MyApplication.showBackPressInterstitialAd(MailER_AllBgCategoriesActivity.this, () -> finish());
             }
         });
 

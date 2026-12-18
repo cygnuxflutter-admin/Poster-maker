@@ -33,6 +33,37 @@ public class MailER_EditorRewardTimerManager {
     private Dialog editorRewardDialog;
     private boolean isTimerRunning = false;
 
+    /** Use as the used time when a design must ask for the ad before any more editing. */
+    public static final long USED_UP_MS = 365L * 24L * 60L * 60L * 1000L;
+
+    public interface TimerListener {
+        void onRewardEarned();
+
+        void onExitChosen();
+    }
+
+    private TimerListener listener;
+    // Editing time since the last rewarded ad. Stored with a saved design / draft.
+    private long usedMs = 0L;
+    private long runningSince = 0L;
+    // A reopened design continues its own free time instead of getting a new full interval.
+    private boolean continueUsedTime = false;
+
+    public void setListener(TimerListener listener) {
+        this.listener = listener;
+    }
+
+    /** For a design that was saved before: {@code usedMs} of its free editing time is already used. */
+    public void continueFrom(long usedMs) {
+        this.continueUsedTime = true;
+        this.usedMs = Math.max(0L, usedMs);
+    }
+
+    public long getUsedMs() {
+        long running = isTimerRunning ? android.os.SystemClock.elapsedRealtime() - runningSince : 0L;
+        return Math.min(USED_UP_MS, usedMs + running);
+    }
+
     public static class TimerConfig {
         public final boolean enabled;
         public final int seconds;
@@ -194,10 +225,15 @@ public class MailER_EditorRewardTimerManager {
         stopTimer();
 
         final int durationSeconds = config.seconds;
+        // A short minimum so the prompt never opens before the screen itself is visible
+        // Free time already used counts for new posters too, so leaving for Gallery/Crop and coming back
+        // continues the countdown instead of starting the full time again. usedMs is 0 for a new session or after a reward.
+        final long delayMs = Math.max(800L, durationSeconds * 1000L - usedMs);
         final String adUnitId = config.adId;
 
         timerRunnable = () -> {
-            isTimerRunning = false;
+            stopTimer();
+            usedMs = Math.max(usedMs, durationSeconds * 1000L);
             if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) {
                 Log.d(TAG, "⏰ Edit screen " + durationSeconds + "s timer elapsed! Prompting Rewarded Video Ad...");
                 showRewardPromptDialog(adUnitId);
@@ -205,11 +241,13 @@ public class MailER_EditorRewardTimerManager {
         };
 
         isTimerRunning = true;
-        Log.d(TAG, "⏱️ Edit screen reward timer started: " + durationSeconds + " seconds.");
-        timerHandler.postDelayed(timerRunnable, durationSeconds * 1000L);
+        runningSince = android.os.SystemClock.elapsedRealtime();
+        Log.d(TAG, "⏱️ Edit screen reward timer started: " + (delayMs / 1000L) + " of " + durationSeconds + " seconds.");
+        timerHandler.postDelayed(timerRunnable, delayMs);
     }
 
     public void stopTimer() {
+        usedMs = getUsedMs();
         isTimerRunning = false;
         if (timerHandler != null && timerRunnable != null) {
             timerHandler.removeCallbacks(timerRunnable);
@@ -270,6 +308,7 @@ public class MailER_EditorRewardTimerManager {
             if (btnCancel != null) {
                 btnCancel.setOnClickListener(v -> {
                     dismissDialog();
+                    if (listener != null) listener.onExitChosen();
                     activity.finish();
                 });
             }
@@ -278,6 +317,7 @@ public class MailER_EditorRewardTimerManager {
             editorRewardDialog.setOnKeyListener((dialogInterface, keyCode, event) -> {
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
                     dismissDialog();
+                    if (listener != null) listener.onExitChosen();
                     activity.finish();
                     return true;
                 }
@@ -286,6 +326,7 @@ public class MailER_EditorRewardTimerManager {
 
             // Watch Video Ad Button
             if (btnWatchAd != null) {
+                MailER_RewardVideoManager.preload(activity, customAdId);
                 btnWatchAd.setOnClickListener(v -> {
                     btnWatchAd.setEnabled(false);
                     MailER_RewardVideoManager.showRewardVideoAd(activity, customAdId, new MailER_RewardVideoManager.OnRewardVideoResultListener() {
@@ -294,6 +335,9 @@ public class MailER_EditorRewardTimerManager {
                             if (btnWatchAd != null) btnWatchAd.setEnabled(true);
                             dismissDialog();
                             Toast.makeText(activity, "Editing Unlocked!", Toast.LENGTH_SHORT).show();
+                            stopTimer();
+                            usedMs = 0L;
+                            if (listener != null) listener.onRewardEarned();
                             // Restart timer so user can continue editing for the next interval
                             startTimer();
                         }

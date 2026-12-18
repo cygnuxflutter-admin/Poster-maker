@@ -155,7 +155,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
         getOnBackPressedDispatcher().addCallback(this, new androidx.activity.OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
-                MyApplication.showInterstitialAd(MailER_BackgroundPreviewActivity.this, () -> finish());
+                MyApplication.showBackPressInterstitialAd(MailER_BackgroundPreviewActivity.this, () -> finish());
             }
         });
 
@@ -612,6 +612,7 @@ public class MailER_BackgroundPreviewActivity extends AppCompatActivity {
     private void launchPosterEdit(String bgPath) {
         Intent intent = new Intent(this, MailER_PosterEditActivity.class);
         intent.putExtra("bg_path", bgPath);
+        intent.putExtra("premium_source", isRewarded);
         intent.putExtra("loadUserFrame", true);
         intent.putExtra("Temp_Type", "MY_TEMP");
         startActivity(intent);

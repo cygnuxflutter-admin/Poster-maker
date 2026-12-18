@@ -52,6 +52,15 @@ public class MyApplication extends android.app.Application {
         manager.showAdIfAvailable(activity, onAdLoadInterface);
     }
 
+    /** Use for Back navigation: controlled separately by Remote Config "back_press_interstitial" (default off). */
+    public static void showBackPressInterstitialAd(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
+        if (activity == null || activity.isFinishing()) {
+            if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
+            return;
+        }
+        ((MyApplication) activity.getApplication()).getInterstitialAdManager().showBackPressAdIfAvailable(activity, onAdLoadInterface);
+    }
+
     public static void showInterstitialAdWithOutCount(Activity activity, MailER_InterstitialAdManager.OnAdLoadInterface onAdLoadInterface) {
         if (activity == null || activity.isFinishing()) {
             if (onAdLoadInterface != null) onAdLoadInterface.onAdClose();
@@ -189,6 +198,24 @@ public class MyApplication extends android.app.Application {
                 android.view.View v = queue.poll();
                 if (v instanceof com.google.android.gms.ads.AdView) {
                     action.accept((com.google.android.gms.ads.AdView) v);
+                } else if (v instanceof android.view.ViewGroup) {
+                    android.view.ViewGroup g = (android.view.ViewGroup) v;
+                    for (int i = 0; i < g.getChildCount(); i++) queue.add(g.getChildAt(i));
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private static void destroyNativeAdViews(Activity activity) {
+        try {
+            if (activity == null || activity.getWindow() == null) return;
+            if (activity.getClass().getName().contains("com.google.android.gms.ads")) return;
+            java.util.ArrayDeque<android.view.View> queue = new java.util.ArrayDeque<>();
+            queue.add(activity.getWindow().getDecorView());
+            while (!queue.isEmpty()) {
+                android.view.View v = queue.poll();
+                if (v instanceof com.google.android.gms.ads.nativead.NativeAdView) {
+                    ((com.google.android.gms.ads.nativead.NativeAdView) v).destroy();
                 } else if (v instanceof android.view.ViewGroup) {
                     android.view.ViewGroup g = (android.view.ViewGroup) v;
                     for (int i = 0; i < g.getChildCount(); i++) queue.add(g.getChildAt(i));
@@ -340,7 +367,13 @@ public class MyApplication extends android.app.Application {
                     String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);
                     com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getInstance().trackScreenView(activity, screenName, activity.getClass().getSimpleName());
                 } catch (Exception ignored) {}
-                forEachBanner(activity, com.google.android.gms.ads.AdView::resume);
+                // A banner already on screen would keep refreshing (= new requests) while its format is blocked.
+                if (com.festival.flyer.postermaker.adManager.MailER_AdClickProtectionManager.isFormatBlocked(
+                        activity, com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.FORMAT_BANNER)) {
+                    forEachBanner(activity, com.festival.flyer.postermaker.adManager.MailER_LoadAds::removeBanner);
+                } else {
+                    forEachBanner(activity, com.google.android.gms.ads.AdView::resume);
+                }
                 if (activity.getClass().getSimpleName().contains("Splash")) {
                     return;
                 }
@@ -367,6 +400,7 @@ public class MyApplication extends android.app.Application {
             @Override
             public void onActivityDestroyed(@NonNull Activity activity) {
                 forEachBanner(activity, com.google.android.gms.ads.AdView::destroy);
+                destroyNativeAdViews(activity); // screens without their own cleanup kept these alive
                 if (activity.isFinishing()) {
                     try {
                         String screenName = com.festival.flyer.postermaker.utils.MailER_AnalyticsManager.getNormalizedScreenName(activity);

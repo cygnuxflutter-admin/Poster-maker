@@ -518,6 +518,8 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         }
     }
 
+    private String loadingNativeAd = ""; // native ad being loaded now ("" = none)
+
     private void updateOnboardingNativeAd() {
         if (rlOnboardingNative == null || nativeAdContainer == null) return;
 
@@ -576,7 +578,10 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 return;
             }
 
+            // The shimmer holds the place while the ad loads; a failed ad collapses the box (onAdFailed below).
             rlOnboardingNative.setVisibility(View.VISIBLE);
+            String request = adType + "|" + customNativeId + "|" + customHeightDp;
+            if (request.equals(loadingNativeAd)) return; // same ad still loading from the previous step: no second request
             if (nativeAdContainer != null) {
                 nativeAdContainer.removeAllViews();
             }
@@ -588,7 +593,7 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
             int initialHeight = (customHeightDp > 0) ? (int) dpToPx(customHeightDp) : (int) dpToPx(isMedium ? 185 : 90);
             if (nativeShimmerContainer != null) {
                 nativeShimmerContainer.setVisibility(View.VISIBLE);
-                nativeShimmerContainer.startShimmer();
+                nativeShimmerContainer.showShimmer(true); // startShimmer() alone does nothing after hideShimmer()
                 ViewGroup.LayoutParams sLp = nativeShimmerContainer.getLayoutParams();
                 if (sLp != null) {
                     sLp.height = initialHeight;
@@ -617,6 +622,14 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 @Override
                 public void onAdLoaded() {
                     runOnUiThread(() -> {
+                        loadingNativeAd = "";
+                        if (isFinishing() || isDestroyed()) return;
+                        if (nativeAdContainer == null || !MailER_NativeAdUtil.hasLoadedNativeAdView(nativeAdContainer)) {
+                            if (rlOnboardingNative != null) rlOnboardingNative.setVisibility(View.GONE);
+                            return;
+                        }
+                        rlOnboardingNative.setVisibility(currentStep < 3 ? View.VISIBLE : View.GONE);
+                        nativeAdContainer.setVisibility(View.VISIBLE);
                         if (nativeShimmerContainer != null) {
                             nativeShimmerContainer.stopShimmer();
                             nativeShimmerContainer.setVisibility(View.GONE);
@@ -650,7 +663,9 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
                 @Override
                 public void onAdFailed() {
                     runOnUiThread(() -> {
-                        boolean showShimmerOnFail = MailER_PreferenceClass.isNativeShimmerOnFail(MailER_OnboardingActivity.this);
+                        loadingNativeAd = "";
+                        // Onboarding: a failed or unavailable ad always collapses the box completely.
+                        boolean showShimmerOnFail = false;
                         if (showShimmerOnFail) {
                             if (nativeShimmerContainer != null) {
                                 nativeShimmerContainer.startShimmer();
@@ -679,8 +694,10 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
             if ("banner".equalsIgnoreCase(adType)) {
                 MailER_LoadAds.loadAdmobBannerAd(this, nativeAdContainer, nativeShimmerContainer, customNativeId.isEmpty() ? null : customNativeId);
             } else if (isMedium) {
+                loadingNativeAd = request;
                 MailER_NativeAdUtil.loadMediumNativeAd(nativeAdContainer, this, nativeShimmerContainer, customNativeId.isEmpty() ? null : customNativeId, adListener);
             } else {
+                loadingNativeAd = request;
                 MailER_NativeAdUtil.loadCompactNativeAd(nativeAdContainer, this, nativeShimmerContainer, customNativeId.isEmpty() ? null : customNativeId, adListener);
             }
         } else {
@@ -2583,6 +2600,11 @@ public class MailER_OnboardingActivity extends AppCompatActivity {
         View btnContinue = findViewById(R.id.btnContinue);
         if (btnContinue != null) {
             btnContinue.setEnabled(true);
+        }
+        // The ad arrived while the app was in the background: show that ad now instead of leaving the shimmer running
+        if (!loadingNativeAd.isEmpty() && MailER_NativeAdUtil.hasUnusedNativeAd()) {
+            loadingNativeAd = "";
+            updateOnboardingNativeAd();
         }
         if (currentStep == 0 && isScreen1ViewsBound) {
             startContinuousFloating();

@@ -88,10 +88,65 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     private static boolean isLoadingAd = false;
-    private static long lastLoadFailedTime = 0;
+    private static final long BACKOFF_BASE_MS = 25_000L;
+    private static int consecutiveLoadFailures = 0;
+    private static long nextLoadAllowedAt = 0; // elapsedRealtime
+
+    private long backgroundedAt = 0; // elapsedRealtime
+    private long lastBackgroundMs = 0;
+
+    private boolean isClickBlocked() {
+        return MailER_AdClickProtectionManager.isFormatBlocked(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN);
+    }
 
     public static boolean isLoading() {
         return isLoadingAd;
+    }
+
+    private static final class ForegroundConfig {
+        boolean enabled;
+        long cooldownSec;
+        long galleryCooldownSec;
+    }
+
+    private boolean isSplashAppOpenAllowed() {
+        boolean enabled = preferenceClass.getBoolean("splash_app_open_enabled", true)
+                && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
+                && (AppOpenAdShow == 1);
+        try {
+            org.json.JSONObject root = MailER_AdPacing.activeConfig(myApplication);
+            if (root != null && root.has("splash")) {
+                org.json.JSONObject splashObj = root.optJSONObject("splash");
+                if (splashObj != null) {
+                    if (splashObj.has("app_open_ad")) {
+                        enabled = splashObj.getJSONObject("app_open_ad").optBoolean("enabled", enabled);
+                    } else if (splashObj.has("app_open_enabled")) {
+                        enabled = splashObj.optBoolean("app_open_enabled", enabled);
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+        return enabled;
+    }
+
+    private ForegroundConfig readForegroundConfig() {
+        ForegroundConfig cfg = new ForegroundConfig();
+        cfg.enabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
+        cfg.cooldownSec = preferenceClass.getInt("foreground_app_open_cooldown", 0);
+        cfg.galleryCooldownSec = 0;
+        try {
+            org.json.JSONObject root = MailER_AdPacing.activeConfig(myApplication);
+            org.json.JSONObject resumeObj = findResumeConfigFromRoot(root);
+            if (resumeObj != null) {
+                cfg.enabled = resumeObj.optBoolean("enabled", cfg.enabled);
+                cfg.cooldownSec = resumeObj.optLong("cooldown_seconds", cfg.cooldownSec);
+                cfg.galleryCooldownSec = resumeObj.optLong("gallery_cooldown_seconds", cfg.galleryCooldownSec);
+            }
+            if (root != null && root.has("gallery_cooldown_seconds")) {
+                cfg.galleryCooldownSec = root.optLong("gallery_cooldown_seconds", cfg.galleryCooldownSec);
+            }
+        } catch (Exception ignored) {}
+        return cfg;
     }
 
     /**
@@ -104,20 +159,41 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
         if (!MailER_ConsentGate.canRequestAds(myApplication)) {
             return; // no ad requests before UMP consent is available
         }
+        if (isClickBlocked()) {
+            Log.d("[ADS_LOG]", "🛡️ AppOpen request skipped: ad click protection is active.");
+            if (MyApplication.isAdsSplash && splashAdListener != null) {
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    if (splashAdListener != null) splashAdListener.onAdFailed();
+                });
+            }
+            return;
+        }
         if (MyApplication.isAdsSplash) {
-            boolean isSplashEnabled = preferenceClass.getBoolean("splash_app_open_enabled", true)
-                    && (preferenceClass.getInt("SplashAppOpen", 1) == 1);
-            if (!isSplashEnabled || isAdAvailable() || isLoadingAd) {
+            if (!isSplashAppOpenAllowed() || isAdAvailable() || isLoadingAd) {
                 return;
             }
         } else {
-            boolean isForegroundEnabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
-            if (!isForegroundEnabled || isAdAvailable() || isLoadingAd) {
+            ForegroundConfig fg = readForegroundConfig();
+            if (!fg.enabled || !MyApplication.isShowingAppOpen || isAdAvailable() || isLoadingAd) {
                 return;
             }
-            // Throttle rapid repeated requests when previous attempt failed to prevent AdMob Error 3 / rate limiting
-            if (System.currentTimeMillis() - lastLoadFailedTime < 25000) {
-                Log.d("[ADS_LOG]", "⏳ AppOpen fetchAd throttled: Previous load failed " + ((System.currentTimeMillis() - lastLoadFailedTime) / 1000) + "s ago.");
+            if (MailER_AdPacing.isAppOpenCapReached(myApplication)) {
+                Log.d("[ADS_LOG]", "🛑 AppOpen fetchAd skipped: hourly/daily limit reached.");
+                return;
+            }
+            if (fg.cooldownSec > 0 && lastAppOpenShowTime > 0
+                    && (System.currentTimeMillis() - lastAppOpenShowTime) < (fg.cooldownSec * 1000L)) {
+                Log.d("[ADS_LOG]", "⏳ AppOpen fetchAd skipped: cooldown active.");
+                return;
+            }
+            if (MailER_AdPacing.appOpenGapRemainingMs(myApplication, fg.cooldownSec) > 0) {
+                Log.d("[ADS_LOG]", "⏳ AppOpen fetchAd skipped: full-screen gap active.");
+                return;
+            }
+            // Back off after failed loads (25s, 50s, 100s ... up to 10 min) instead of asking again and again.
+            long waitMs = nextLoadAllowedAt - android.os.SystemClock.elapsedRealtime();
+            if (waitMs > 0) {
+                Log.d("[ADS_LOG]", "⏳ AppOpen fetchAd throttled: " + consecutiveLoadFailures + " failed load(s), next try in " + (waitMs / 1000) + "s.");
                 return;
             }
         }
@@ -129,6 +205,8 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             @Override
             public void onAdLoaded(AppOpenAd ad) {
                 isLoadingAd = false;
+                consecutiveLoadFailures = 0;
+                nextLoadAllowedAt = 0;
                 long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d("AdTracker", "AppOpen Ad (AdMob) Loaded Successfully using ID: " + AD_UNIT_ID1);
                 MailER_AppOpenManager.this.appOpenAd = ad;
@@ -153,7 +231,9 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             @Override
             public void onAdFailedToLoad(LoadAdError loadAdError) {
                 isLoadingAd = false;
-                lastLoadFailedTime = System.currentTimeMillis();
+                consecutiveLoadFailures++;
+                nextLoadAllowedAt = android.os.SystemClock.elapsedRealtime()
+                        + MailER_AdPacing.backoffMs(BACKOFF_BASE_MS, consecutiveLoadFailures);
                 long durationMs = System.currentTimeMillis() - loadStartTime;
                 Log.d("AdTracker", "AppOpen Ad (AdMob) Failed to Load! Error: " + loadAdError.getMessage());
                 MailER_AnalyticsManager.getInstance().trackAdLoadFailed(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null, loadAdError, durationMs);
@@ -190,20 +270,17 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     public void fetchAdX() {
-        if (isAdAvailable()) {
+        if (isAdAvailable() || isClickBlocked()) {
             return;
         }
         if (preferenceClass == null) {
             preferenceClass = new MailER_PreferenceClass(myApplication);
         }
         if (MyApplication.isAdsSplash) {
-            boolean isSplashEnabled = preferenceClass.getBoolean("splash_app_open_enabled", true)
-                    && (preferenceClass.getInt("SplashAppOpen", 1) == 1)
-                    && (AppOpenAdShow == 1);
-            if (!isSplashEnabled) return;
+            if (!isSplashAppOpenAllowed()) return;
         } else {
-            boolean isForegroundEnabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
-            if (!isForegroundEnabled) return;
+            ForegroundConfig fg = readForegroundConfig();
+            if (!fg.enabled || !MyApplication.isShowingAppOpen) return;
         }
         loadCallback = new AppOpenAd.AppOpenAdLoadCallback() {
             @Override
@@ -260,16 +337,9 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
         if (preferenceClass == null) {
             preferenceClass = new MailER_PreferenceClass(myApplication);
         }
-        boolean isForegroundEnabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
-        long cooldownSec = preferenceClass.getInt("foreground_app_open_cooldown", 0);
-        try {
-            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-            org.json.JSONObject resumeObj = findResumeConfig(rc);
-            if (resumeObj != null) {
-                isForegroundEnabled = resumeObj.optBoolean("enabled", isForegroundEnabled);
-                cooldownSec = resumeObj.optLong("cooldown_seconds", cooldownSec);
-            }
-        } catch (Exception ignored) {}
+        ForegroundConfig fg = readForegroundConfig();
+        boolean isForegroundEnabled = fg.enabled;
+        long cooldownSec = fg.cooldownSec;
         // Gallery/camera/share return and ad-click return rules: Remote Config controlled (see readResumeRules).
         ResumeRules rules = readResumeRules();
         boolean showOnGalleryCamera = rules.showOnGalleryCamera;
@@ -278,6 +348,24 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
 
         if (!isForegroundEnabled || !MyApplication.isShowingAppOpen) {
             Log.d("[ADS_LOG]", "⚠️ Foreground/Background AppOpen Ad Disabled via Remote Config.");
+            return;
+        }
+        if (isClickBlocked()) {
+            Log.d("[ADS_LOG]", "🛡️ Foreground AppOpen Ad Skipped: ad click protection is active.");
+            return;
+        }
+        if (MailER_AdPacing.isAppOpenCapReached(myApplication)) {
+            Log.d("[ADS_LOG]", "🛑 Foreground AppOpen Ad Skipped: hourly/daily limit reached.");
+            return;
+        }
+        int minBackgroundSec = MailER_AdPacing.minBackgroundSeconds(MailER_AdPacing.activeConfig(myApplication));
+        if (lastBackgroundMs < minBackgroundSec * 1000L) {
+            Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped: only " + (lastBackgroundMs / 1000) + "s in background (min " + minBackgroundSec + "s).");
+            return;
+        }
+        long gapMs = MailER_AdPacing.appOpenGapRemainingMs(myApplication, cooldownSec);
+        if (gapMs > 0) {
+            Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped: an interstitial was just shown (" + (gapMs / 1000) + "s left).");
             return;
         }
 
@@ -299,6 +387,27 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             if (currentActivity.getClass().getSimpleName().contains("Splash")) {
                 return;
             }
+
+            // Wait for focus FIRST: the retry must still see the "returned from Gallery / ad click" stamps below.
+            // Safe window focus verification for Android 13/Samsung One UI
+            android.view.View decorView = (currentActivity.getWindow() != null) ? currentActivity.getWindow().getDecorView() : null;
+            if (decorView != null && !currentActivity.hasWindowFocus()) {
+                // Bounded wait: if focus never arrives (e.g. a dialog or permission prompt owns it), give up
+                // instead of retrying forever and popping the ad the moment the user closes that dialog.
+                if (++focusWaitAttempts > MAX_FOCUS_WAIT_ATTEMPTS) {
+                    focusWaitAttempts = 0;
+                    Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped: window focus not available (dialog on screen?).");
+                    return;
+                }
+                Log.d("[ADS_LOG]", "⏳ Activity window focus not yet ready. Waiting 150ms before showing AppOpen Ad...");
+                decorView.postDelayed(() -> {
+                    if (isCurrentActivityResumed && currentActivity != null && !currentActivity.isFinishing() && !currentActivity.isDestroyed()) {
+                        showAdIfAvailable();
+                    }
+                }, 150);
+                return;
+            }
+            focusWaitAttempts = 0;
 
             long now = System.currentTimeMillis();
             boolean isReturningFromIntent = false;
@@ -344,26 +453,6 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
                 }
             }
 
-            // Safe window focus verification for Android 13/Samsung One UI
-            android.view.View decorView = (currentActivity.getWindow() != null) ? currentActivity.getWindow().getDecorView() : null;
-            if (decorView != null && !currentActivity.hasWindowFocus()) {
-                // Bounded wait: if focus never arrives (e.g. a dialog or permission prompt owns it), give up
-                // instead of retrying forever and popping the ad the moment the user closes that dialog.
-                if (++focusWaitAttempts > MAX_FOCUS_WAIT_ATTEMPTS) {
-                    focusWaitAttempts = 0;
-                    Log.d("[ADS_LOG]", "⏳ Foreground AppOpen Ad Skipped: window focus not available (dialog on screen?).");
-                    return;
-                }
-                Log.d("[ADS_LOG]", "⏳ Activity window focus not yet ready. Waiting 150ms before showing AppOpen Ad...");
-                decorView.postDelayed(() -> {
-                    if (isCurrentActivityResumed && currentActivity != null && !currentActivity.isFinishing() && !currentActivity.isDestroyed()) {
-                        showAdIfAvailable();
-                    }
-                }, 150);
-                return;
-            }
-
-            focusWaitAttempts = 0;
             final String fgScreenName = (currentActivity != null) ? MailER_AnalyticsManager.getNormalizedScreenName(currentActivity) : "foreground_screen";
             final String fgAdUnit = AD_UNIT_ID1;
             MailER_AnalyticsManager.getInstance().trackAdShowAttempt(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName, true);
@@ -377,6 +466,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             FullScreenContentCallback fullScreenContentCallback = new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "❌ AppOpen Ad Dismissed by User.");
                     MailER_AnalyticsManager.getInstance().trackAdDismissed(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
                     MailER_AppOpenManager.this.appOpenAd = null;
@@ -394,9 +484,11 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
 
                 @Override
                 public void onAdShowedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "📺 AppOpen Ad Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
+                    MailER_AdPacing.recordForegroundAppOpenShown(myApplication);
                     if (wasFromIntent) {
                         lastGalleryAppOpenShowTime = System.currentTimeMillis();
                     }
@@ -413,6 +505,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN);
                     MailER_AnalyticsManager.getInstance().trackAdClicked(currentActivity, MailER_AnalyticsManager.FORMAT_APP_OPEN, fgAdUnit, "foreground_app_open", fgScreenName);
                     notifyAdClicked();
                 }
@@ -424,7 +517,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     public void showAdIfSplashAvailable(@NonNull final Activity activity, @NonNull MyApplication.OnShowAdCompleteListener onShowAdCompleteListener) {
-        if (!isShowingAd && isAdAvailable()) {
+        if (!isShowingAd && isAdAvailable() && !isClickBlocked()) {
             final String splashAdUnit = AD_UNIT_ID1;
             MailER_AnalyticsManager.getInstance().trackAdShowAttempt(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen", true);
             MailER_AnalyticsManager.getInstance().trackAdCacheHit(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
@@ -436,6 +529,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             FullScreenContentCallback fullScreenContentCallback = new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "❌ Splash AppOpen Ad Dismissed by User.");
                     MailER_AnalyticsManager.getInstance().trackAdDismissed(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
                     MailER_AppOpenManager.this.appOpenAd = null;
@@ -454,6 +548,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
 
                 @Override
                 public void onAdShowedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "📺 Splash AppOpen Ad Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
@@ -470,6 +565,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
                 @Override
                 public void onAdClicked() {
                     super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN);
                     MailER_AnalyticsManager.getInstance().trackAdClicked(activity, MailER_AnalyticsManager.FORMAT_APP_OPEN, splashAdUnit, "splash_app_open", "splash_screen");
                     notifyAdClicked();
                 }
@@ -482,10 +578,11 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     public void showAdIfAvailable(@NonNull final Activity activity, @NonNull MyApplication.OnShowAdCompleteListener onShowAdCompleteListener) {
-        if (!isShowingAd && isAdAvailable()) {
+        if (!isShowingAd && isAdAvailable() && !isClickBlocked()) {
             FullScreenContentCallback fullScreenContentCallback = new FullScreenContentCallback() {
                 @Override
                 public void onAdDismissedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "❌ AppOpen Ad (Overload) Dismissed by User.");
                     MailER_AppOpenManager.this.appOpenAd = null;
                     isShowingAd = false;
@@ -502,6 +599,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
 
                 @Override
                 public void onAdShowedFullScreenContent() {
+                    MailER_AdPacing.markAppOpen();
                     Log.d("[ADS_LOG]", "📺 AppOpen Ad (Overload) Displayed on Screen!");
                     isShowingAd = true;
                     lastAppOpenShowTime = System.currentTimeMillis();
@@ -512,6 +610,13 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
                 public void onAdImpression() {
                     super.onAdImpression();
                     Log.d("[ADS_LOG]", "🟢 SUCCESS: AppOpen Ad (Overload) IMPRESSION Logged!");
+                }
+
+                @Override
+                public void onAdClicked() {
+                    super.onAdClicked();
+                    MailER_AdClickProtectionManager.recordAdClick(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN);
+                    notifyAdClicked();
                 }
             };
             appOpenAd.setFullScreenContentCallback(fullScreenContentCallback);
@@ -589,6 +694,10 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     private void onAppForegrounded() {
+        if (backgroundedAt > 0) {
+            lastBackgroundMs = android.os.SystemClock.elapsedRealtime() - backgroundedAt;
+            backgroundedAt = 0;
+        }
         if (MyApplication.isAdsSplash) {
             return;
         }
@@ -669,6 +778,10 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     /** The App Open "resume" object of the master JSON, under any of its supported names. */
     private static org.json.JSONObject findResumeConfig(com.google.firebase.remoteconfig.FirebaseRemoteConfig rc) {
         org.json.JSONObject root = rc != null ? MailER_PreferenceClass.getMasterConfigRoot(rc, null) : null;
+        return findResumeConfigFromRoot(root);
+    }
+
+    private static org.json.JSONObject findResumeConfigFromRoot(org.json.JSONObject root) {
         if (root == null) return null;
         String[] names = {"foreground_app_open", "background_app_open", "app_resume_ad", "app_open_resume", "app_resume"};
         for (String n : names) {
@@ -738,6 +851,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
     }
 
     private void onAppBackgrounded() {
+        backgroundedAt = android.os.SystemClock.elapsedRealtime();
         // Switching the launcher icon (activity-alias) can make some launchers restart the app. Do not switch while
         // the user only stepped out to Gallery/Camera/Share/Play Store/an ad and is coming back to unsaved work;
         // the next real exit (or the 12-hour festival job) applies it instead.
@@ -772,31 +886,14 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
             Log.d("[ADS_LOG]", "🛑 App backgrounded due to Camera/Gallery/AdClick with suppression active. Pre-fetch suppressed to protect Show Rate!");
             return;
         }
-        boolean isForegroundEnabled = preferenceClass.getBoolean("foreground_app_open_enabled", true);
-        long cooldownSec = preferenceClass.getInt("foreground_app_open_cooldown", 0);
-        long galleryCooldownSec = 0;
-        try {
-            com.google.firebase.remoteconfig.FirebaseRemoteConfig rc = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance();
-            if (rc != null) {
-                String masterJson = MailER_PreferenceClass.getMasterConfigJson(rc);
-                if (masterJson != null && !masterJson.isEmpty()) {
-                    org.json.JSONObject root = new org.json.JSONObject(masterJson);
-                    org.json.JSONObject resumeObj = root.optJSONObject("foreground_app_open");
-                    if (resumeObj == null) resumeObj = root.optJSONObject("background_app_open");
-                    if (resumeObj == null) resumeObj = root.optJSONObject("app_resume_ad");
-                    if (resumeObj == null) resumeObj = root.optJSONObject("app_open_resume");
-                    if (resumeObj == null) resumeObj = root.optJSONObject("app_resume");
-                    if (resumeObj != null) {
-                        isForegroundEnabled = resumeObj.optBoolean("enabled", isForegroundEnabled);
-                        cooldownSec = resumeObj.optLong("cooldown_seconds", cooldownSec);
-                        galleryCooldownSec = resumeObj.optLong("gallery_cooldown_seconds", 0);
-                    }
-                    if (root.has("gallery_cooldown_seconds")) {
-                        galleryCooldownSec = root.optLong("gallery_cooldown_seconds", galleryCooldownSec);
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
+        if (isClickBlocked() || MailER_AdPacing.isAppOpenCapReached(myApplication)) {
+            Log.d("[ADS_LOG]", "🛑 AppOpen click-blocked or hourly/daily limit reached. Skipping background pre-fetch!");
+            return;
+        }
+        ForegroundConfig fg = readForegroundConfig();
+        boolean isForegroundEnabled = fg.enabled;
+        long cooldownSec = fg.cooldownSec;
+        long galleryCooldownSec = fg.galleryCooldownSec;
 
         if (!isForegroundEnabled || !MyApplication.isShowingAppOpen) {
             return;
@@ -809,6 +906,10 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
         }
         if (cooldownSec > 0 && lastAppOpenShowTime > 0 && (System.currentTimeMillis() - lastAppOpenShowTime) < (cooldownSec * 1000L)) {
             Log.d("[ADS_LOG]", "⏳ Foreground AppOpen cooldown active during backgrounding. Skipping pre-fetch to protect Show Rate!");
+            return;
+        }
+        if (MailER_AdPacing.appOpenGapRemainingMs(myApplication, cooldownSec) > 0) {
+            Log.d("[ADS_LOG]", "⏳ Interstitial was just shown. Skipping AppOpen pre-fetch to protect Show Rate!");
             return;
         }
         if (!isAdAvailable() && !isLoadingAd) {
