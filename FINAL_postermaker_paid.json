@@ -1,0 +1,326 @@
+{
+  "splash": {
+    "timer_seconds": 6,
+    "app_open_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/2933969658"
+    },
+    "fallback_interstitial_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/1594372797"
+    }
+  },
+  "foreground_app_open": {
+    "enabled": true,
+    "ad_id": "ca-app-pub-5706123402805812/2933969658",
+    "cooldown_seconds": 20,
+    "gallery_cooldown_seconds": 0,
+    "suppress_on_intent": true,
+    "suppress_on_ad_click": true
+  },
+  "full_screen_min_gap_seconds": 60,
+  "min_background_seconds": 30,
+  "app_open_hourly_limit": 0,
+  "app_open_daily_limit": 0,
+  "back_press_interstitial": false,
+  "ad_click_protection": {
+    "enabled": true,
+    "block_duration_hours": 24,
+    "block_all_ads_on_any_limit": false,
+    "global_max_clicks_per_hour": 3,
+    "global_max_clicks_per_day": 5,
+    "formats": {
+      "app_open": {
+        "enabled": true,
+        "max_clicks_per_hour": 1,
+        "max_clicks_per_day": 2
+      },
+      "interstitial": {
+        "enabled": true,
+        "max_clicks_per_hour": 2,
+        "max_clicks_per_day": 3
+      },
+      "native": {
+        "enabled": true,
+        "max_clicks_per_hour": 2,
+        "max_clicks_per_day": 4
+      },
+      "banner": {
+        "enabled": true,
+        "max_clicks_per_hour": 2,
+        "max_clicks_per_day": 4
+      },
+      "rewarded": {
+        "enabled": false,
+        "max_clicks_per_hour": 3,
+        "max_clicks_per_day": 5
+      }
+    }
+  },
+  "ad_revenue_tracking": {
+    "mode": "manual"
+  },
+  "reward_ad_timeout_seconds": 10,
+  "onboarding": {
+    "is_interstitial_enabled": true,
+    "interstitial_ad_id": "ca-app-pub-5706123402805812/1594372797",
+    "onboarding_1": {
+      "show_native_ad": true,
+      "ad_type": "medium",
+      "height": 185,
+      "native_ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "next_interstitial": false
+    },
+    "onboarding_2": {
+      "show_native_ad": true,
+      "ad_type": "medium",
+      "height": 185,
+      "native_ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "next_interstitial": false
+    },
+    "onboarding_3": {
+      "show_native_ad": true,
+      "ad_type": "medium",
+      "height": 185,
+      "native_ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "next_interstitial": true
+    }
+  },
+  "loading_screen": {
+    "enabled": true,
+    "show_after_splash": true,
+    "show_after_onboarding": true,
+    "timer_seconds": 3,
+    "native_ad": {
+      "enabled": true,
+      "height": 280,
+      "type": "video",
+      "ad_id": "ca-app-pub-5706123402805812/8186296336"
+    }
+  },
+  "home": {
+    "enabled": true,
+    "ad_type": "banner",
+    "ad_id": "ca-app-pub-5706123402805812/4821766396"
+  },
+  "search": {
+    "enabled": true,
+    "count": 3
+  },
+  "pro_open_popup_enabled": true,
+  "pro_edit_popup_enabled": true,
+  "unlocked_duration_hours": 24,
+  "templates": {
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    },
+    "preview_native_ad": {
+      "enabled": true,
+      "ad_type": "compact",
+      "height": 100,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336"
+    },
+    "native_ad": {
+      "enabled": true,
+      "first_ad_after": 6,
+      "repeat_ad_after": 6,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "loader_enabled": true,
+      "loader_delay_ms": 1500,
+      "after_ad_items": 2
+    }
+  },
+  "backgrounds": {
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    },
+    "preview_native_ad": {
+      "enabled": true,
+      "ad_type": "compact",
+      "height": 100,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336"
+    },
+    "native_ad": {
+      "enabled": true,
+      "first_ad_after": 6,
+      "repeat_ad_after": 6,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "loader_enabled": true,
+      "loader_delay_ms": 1500,
+      "after_ad_items": 2
+    }
+  },
+  "create": {
+    "enabled": true,
+    "ad_type": "banner",
+    "ad_id": "ca-app-pub-5706123402805812/4821766396",
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    },
+    "collapsible_banner": {
+      "enabled": false,
+      "ad_id": "ca-app-pub-5706123402805812/2657127464"
+    },
+    "interstitial": {
+      "enabled": true,
+      "click_interval": 2,
+      "ad_id": "ca-app-pub-5706123402805812/1594372797"
+    }
+  },
+  "custom_category": {
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    },
+    "native_ad": {
+      "enabled": true,
+      "first_ad_after": 6,
+      "repeat_ad_after": 6,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "loader_enabled": true,
+      "loader_delay_ms": 1500,
+      "after_ad_items": 2
+    }
+  },
+  "my_creation": {
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    }
+  },
+  "editor": {
+    "exit_dialog_native": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "ad_type": "medium"
+    },
+    "reward_timer": {
+      "enabled": true,
+      "minutes": 2,
+      "seconds": 0,
+      "ad_id": "ca-app-pub-5706123402805812/6490071289"
+    },
+    "download": {
+      "enabled": true,
+      "free_downloads_allowed": 0,
+      "ask_watermark_removal": true,
+      "ad_type": "reward",
+      "ad_id": "ca-app-pub-5706123402805812/6490071289"
+    },
+    "save": {
+      "enabled": true,
+      "free_saves_allowed": 1,
+      "ad_type": "reward",
+      "ad_id": "ca-app-pub-5706123402805812/6490071289"
+    },
+    "undo_redo": {
+      "enabled": true,
+      "free_actions_allowed": 2,
+      "ad_type": "reward",
+      "ad_id": "ca-app-pub-5706123402805812/6490071289"
+    },
+    "reset": {
+      "enabled": true,
+      "free_resets_allowed": 2,
+      "ad_type": "reward",
+      "ad_id": "ca-app-pub-5706123402805812/6490071289"
+    }
+  },
+  "reward_timer": {
+    "enabled": true,
+    "minutes": 4,
+    "seconds": 0,
+    "ad_id": "ca-app-pub-5706123402805812/6490071289"
+  },
+  "interstitial": {
+    "enabled": true,
+    "count": 3,
+    "cooldown_seconds": 45,
+    "daily_cap": 0,
+    "hourly_cap": 0,
+    "ad_type": "interstitial",
+    "ad_id": "ca-app-pub-5706123402805812/1594372797"
+  },
+  "banner": {
+    "global_enabled": true,
+    "ad_id": "ca-app-pub-5706123402805812/4821766396"
+  },
+  "share": {
+    "banner_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/4821766396"
+    }
+  },
+  "reward_dialog": {
+    "native_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336"
+    }
+  },
+  "premium_config": {
+    "dialog_native_ad": {
+      "enabled": false,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336"
+    },
+    "templates": {
+      "enabled": true,
+      "interval": 4,
+      "ad_type": "reward",
+      "open_popup_enabled": true,
+      "edit_popup_enabled": true,
+      "ad_enabled": true,
+      "reward_ad_id": "ca-app-pub-5706123402805812/6490071289",
+      "interstitial_ad_id": "ca-app-pub-5706123402805812/1594372797",
+      "unlocked_duration_hours": 24
+    },
+    "background": {
+      "enabled": true,
+      "interval": 4,
+      "ad_type": "reward",
+      "open_popup_enabled": true,
+      "edit_popup_enabled": true,
+      "ad_enabled": true,
+      "reward_ad_id": "ca-app-pub-5706123402805812/6490071289",
+      "interstitial_ad_id": "ca-app-pub-5706123402805812/1594372797",
+      "unlocked_duration_hours": 24
+    },
+    "branding_poster": {
+      "enabled": true,
+      "interval": 4,
+      "ad_type": "reward",
+      "ad_enabled": true,
+      "reward_ad_id": "ca-app-pub-5706123402805812/6490071289",
+      "interstitial_ad_id": "ca-app-pub-5706123402805812/1594372797",
+      "unlocked_duration_hours": 24
+    }
+  },
+  "app_exit_dialog": {
+    "enabled": true,
+    "native_ad": {
+      "enabled": true,
+      "ad_id": "ca-app-pub-5706123402805812/8186296336",
+      "ad_type": "medium"
+    }
+  },
+  "app_update": {
+    "update_available": true,
+    "force_update": true,
+    "update_version_name": "6.9",
+    "update_title": "Update Available",
+    "update_description": "Explore our latest Christmas poster collection with new festive designs. Update now and start creating!"
+  },
+  "banner_show_shimmer_on_fail": false,
+  "dialog_show_shimmer_on_fail": true,
+  "native_show_shimmer_on_fail": true,
+  "screenshot_enabled": false,
+  "ad_blocker_detection_enabled": true,
+  "rating_dialog_enabled": true,
+  "festival_theme": {
+    "enabled": true,
+    "festival_key": "christmas",
+    "app_icon": "christmas"
+  }
+}

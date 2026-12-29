@@ -266,7 +266,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
         AdRequest request = getAdRequest();
         Log.d("AdTracker", "Requesting AppOpen Ad (AdMob) with Firebase ID: " + AD_UNIT_ID1);
         MailER_AnalyticsManager.getInstance().trackAdRequest(myApplication, MailER_AnalyticsManager.FORMAT_APP_OPEN, AD_UNIT_ID1, placement, null);
-        AppOpenAd.load(myApplication, AD_UNIT_ID1, request, AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT, loadCallback);
+        AppOpenAd.load(myApplication, AD_UNIT_ID1, request, loadCallback);
     }
 
     public void fetchAdX() {
@@ -303,7 +303,7 @@ public class MailER_AppOpenManager implements DefaultLifecycleObserver, Applicat
 
         AdRequest request = getAdRequest();
         Log.d("AdTracker", "Requesting AppOpen Ad (AdX) with Firebase ID: " + AD_UNIT_ID2);
-        AppOpenAd.load(myApplication, AD_UNIT_ID2, request, AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT, loadCallback);
+        AppOpenAd.load(myApplication, AD_UNIT_ID2, request, loadCallback);
     }
 
     /**
